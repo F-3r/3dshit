@@ -16,10 +16,12 @@ esac
 
 mkdir -p test-results
 rm -f test-results/hello.png test-results/adversarial-showcase.png \
-    test-results/adversarial-showcase.inspect.json
+    test-results/adversarial-showcase.inspect.json test-results/fuzz-seed.png \
+    test-results/fuzz-seed.inspect.json
 
 make test-core
 make test-adversarial
+make test-fuzz
 make test-cli
 xvfb-run -a -s "-screen 0 1440x1000x24" \
     ./build/linux/3dshit render examples/hello.3dshit \
@@ -30,6 +32,12 @@ xvfb-run -a -s "-screen 0 1440x1000x24" \
     --output test-results/adversarial-showcase.png
 ./build/linux/3dshit inspect examples/adversarial-showcase.3dshit --json \
     > test-results/adversarial-showcase.inspect.json
+
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+    ./build/linux/3dshit render examples/fuzz-seed.3dshit \
+    --output test-results/fuzz-seed.png
+./build/linux/3dshit inspect examples/fuzz-seed.3dshit --json \
+    > test-results/fuzz-seed.inspect.json
 
 test -s test-results/hello.png || {
     echo "error: expected non-empty test-results/hello.png" >&2
@@ -43,6 +51,21 @@ test -s test-results/adversarial-showcase.inspect.json || {
     echo "error: expected non-empty adversarial inspection" >&2
     exit 1
 }
+test -s test-results/fuzz-seed.png || {
+    echo "error: expected non-empty test-results/fuzz-seed.png" >&2
+    exit 1
+}
+test -s test-results/fuzz-seed.inspect.json || {
+    echo "error: expected non-empty fuzz-seed inspection" >&2
+    exit 1
+}
+grep -F '"ok":true' test-results/fuzz-seed.inspect.json >/dev/null
+grep -F '"cameraMode":"fixed-orthographic"' \
+    test-results/fuzz-seed.inspect.json >/dev/null
+grep -F '"partCount":12' test-results/fuzz-seed.inspect.json >/dev/null
+grep -F '"groupPath":["seed-platform"]' \
+    test-results/fuzz-seed.inspect.json >/dev/null
+grep -F '"diagnostics":[]' test-results/fuzz-seed.inspect.json >/dev/null
 
 ./scripts/verify-deterministic-capture.sh ./build/linux/3dshit test-results
 

@@ -153,7 +153,7 @@ commit
 
 ## 8. Harden and release
 
-- [ ] Fuzz the tokenizer and interpreter with bounded inputs.
+- [x] Fuzz the tokenizer and interpreter with bounded inputs.
 - [x] Test malformed and adversarial scripts.
 - [ ] Add resource limits and clean cancellation for agent-generated programs.
 - [ ] Test complex models and optimize repeated primitives.

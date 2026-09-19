@@ -221,6 +221,18 @@ fixtures under `tests/fixtures/adversarial/`. The valid
 `examples/adversarial-showcase.3dshit` fixture exercises the same bounded
 control flow and is suitable for a headless renderer capture.
 
+Run `make test-fuzz` for the deterministic bounded property harness. It uses
+the fixed seed `0x3d5eed5eed5eed5e`, generates 2,048 sources of at most 1,024
+bytes, and keeps interpreter limits below the production defaults. Its fixed
+boundary corpus also drives token, string, part, instruction, repetition,
+loop-depth, control-depth, and group-depth limits, including comments and
+`group`/`end-group` syntax. Each candidate starts from a valid seed model;
+failed evaluations must leave that model unchanged, while successful candidates
+must still pass model validation. The existing five-second process timeout also
+makes a tokenizer or interpreter hang fail the test portably.
+`examples/fuzz-seed.3dshit` is a valid, bounded control-flow fixture used for
+the accompanying Xvfb render and inspection artifact.
+
 ## Source and vendored dependency layout
 
 The build expects application sources in `src/*.cpp`, public headers in `include/`, and core test sources in `tests/core/*.cpp`. It expects a complete, pinned raylib source release at `vendor/raylib`; in particular, `vendor/raylib/src/raylib.h` and raylib's C source files must be present. Commit that directory to the repository together with the upstream version, license, source URL, and checksum. Normal `make` and container test runs neither download nor update raylib.
@@ -317,6 +329,7 @@ for the complete hardened container command.
 - `make mac` builds `build/mac/3dshit` with Apple Clang and macOS frameworks.
 - `make linux` builds `build/linux/3dshit` with Clang and X11/OpenGL libraries.
 - `make test-core` builds and runs the platform-independent C++ core tests natively on macOS or Linux, without linking raylib.
+- `make test-fuzz` runs the fixed-seed bounded tokenizer/interpreter property harness with a five-second timeout.
 - `make test-headless` builds and renders the example under Xvfb on Linux.
 - `make test-deterministic-capture` verifies the capture fixture and PNG structure; run it in the pinned ARM64 Linux container.
 - `make clean` removes `build/` and `test-results/`.

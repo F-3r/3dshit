@@ -1,0 +1,38 @@
+3dshit 1
+
+\ A compact valid seed used alongside the bounded tokenizer/interpreter fuzz run.
+camera-fixed-orthographic
+0.45 0.8 0.55 light-direction
+0.9 light-intensity
+
+10 constant step-count
+0.62 constant step-spacing
+"#38bdf8" constant step-color
+"#fbbf24" constant marker-color
+
+"seed-platform" group
+  plane "ground" name
+    0 -0.48 0 position
+    6 0.12 3.8 scale
+    "#172033" color
+    add
+
+  step-count times
+    cube
+      i step-spacing * 2.8 - 0.4 0 position
+      0 i 10 * 0 rotation
+      0.42 0.18 0.72 scale
+      step-color color
+    add
+  end
+
+  1 if
+    sphere "seed-marker" name
+      2.8 1.7 0 position
+      0.35 0.35 0.35 scale
+      marker-color color
+    add
+  then
+end-group
+
+commit

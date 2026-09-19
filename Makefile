@@ -33,19 +33,21 @@ LINUX_RAYLIB_CPPFLAGS := $(RAYLIB_CPPFLAGS) -D_GLFW_X11
 LINUX_LIBS := -lGL -lm -lpthread -ldl -lrt -lX11
 
 CORE_BUILD := $(BUILD_DIR)/core
-CORE_TEST_SOURCES := $(filter-out tests/adversarial_scripts_test.cpp,$(CORE_TEST_SOURCES))
+CORE_TEST_SOURCES := $(filter-out tests/adversarial_scripts_test.cpp tests/bounded_fuzz_test.cpp,$(CORE_TEST_SOURCES))
 CORE_TEST_OBJECTS := $(patsubst tests/%.cpp,$(CORE_BUILD)/tests/%.o,$(CORE_TEST_SOURCES))
 CORE_LIBRARY_OBJECTS := $(patsubst src/%.cpp,$(CORE_BUILD)/src/%.o,$(CORE_LIBRARY_SOURCES))
 CORE_TEST_BINARY := $(CORE_BUILD)/core-tests
 ADVERSARIAL_TEST_OBJECT := $(CORE_BUILD)/tests/adversarial_scripts_test.o
 ADVERSARIAL_TEST_BINARY := $(CORE_BUILD)/adversarial-tests
+FUZZ_TEST_OBJECT := $(CORE_BUILD)/tests/bounded_fuzz_test.o
+FUZZ_TEST_BINARY := $(CORE_BUILD)/bounded-fuzz-tests
 ifeq ($(shell uname -s),Darwin)
 CORE_CXX := xcrun clang++
 else
 CORE_CXX ?= clang++
 endif
 
-.PHONY: mac linux test-core test-adversarial test-cli test-headless test-deterministic-capture clean check-source check-raylib check-macos check-linux check-core-toolchain
+.PHONY: mac linux test-core test-adversarial test-fuzz test-cli test-headless test-deterministic-capture clean check-source check-raylib check-macos check-linux check-core-toolchain
 
 mac: check-macos check-source check-raylib $(MAC_BINARY)
 
@@ -59,6 +61,10 @@ test-core: check-core-toolchain
 test-adversarial: check-core-toolchain
 	@$(MAKE) --no-print-directory $(ADVERSARIAL_TEST_BINARY)
 	@scripts/run-with-timeout.sh 5 $(ADVERSARIAL_TEST_BINARY)
+
+test-fuzz: check-core-toolchain
+	@$(MAKE) --no-print-directory $(FUZZ_TEST_BINARY)
+	@scripts/run-with-timeout.sh 5 $(FUZZ_TEST_BINARY)
 
 test-cli: linux
 	@sh tests/inspect_json_test.sh $(LINUX_BINARY)
@@ -142,10 +148,14 @@ $(ADVERSARIAL_TEST_BINARY): $(ADVERSARIAL_TEST_OBJECT) $(CORE_LIBRARY_OBJECTS)
 	@mkdir -p $(@D)
 	$(CORE_CXX) $(CXXFLAGS) $^ -o $@
 
+$(FUZZ_TEST_BINARY): $(FUZZ_TEST_OBJECT) $(CORE_LIBRARY_OBJECTS)
+	@mkdir -p $(@D)
+	$(CORE_CXX) $(CXXFLAGS) $^ -o $@
+
 clean:
 	rm -rf $(BUILD_DIR) test-results
 
 -include $(MAC_APP_OBJECTS:.o=.d) $(MAC_RAYLIB_OBJECTS:.o=.d)
 -include $(LINUX_APP_OBJECTS:.o=.d) $(LINUX_RAYLIB_OBJECTS:.o=.d)
 -include $(CORE_LIBRARY_OBJECTS:.o=.d) $(CORE_TEST_OBJECTS:.o=.d) \
-	$(ADVERSARIAL_TEST_OBJECT:.o=.d)
+	$(ADVERSARIAL_TEST_OBJECT:.o=.d) $(FUZZ_TEST_OBJECT:.o=.d)

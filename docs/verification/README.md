@@ -34,6 +34,11 @@ container and Xvfb workflow documented in `AGENTS.md`.
 - `adversarial-showcase.inspect.json`: the corresponding in-container CLI
   inspection; it records normalized lighting, six parts, representative
   transforms/colors, nested group paths, and no diagnostics.
+- `fuzz-seed.png`: the twelve-part fixed-orthographic bounded-control-flow
+  fixture rendered from `examples/fuzz-seed.3dshit` under ARM64 Linux/Xvfb.
+- `fuzz-seed.inspect.json`: the corresponding in-container CLI inspection; it
+  records the fixed camera, twelve parts in the `seed-platform` group, and no
+  diagnostics.
 - `live-reload-signal.mp4`: four seconds of the real persistent viewport. The
   watched source is atomically edited during capture; the high blue signal
   becomes a lower magenta signal while the same live process remains open.
@@ -163,6 +168,27 @@ SHA-256 digests:
 ```text
 6589d087b1263a725696a36ca08818863c4c7fd0c285c91a3f3150623b67a7b3  adversarial-showcase.png
 25ce8930c7922af4e29fd914fea7d4faa164d8328cc4ee2f13c1c7dfc418975c  adversarial-showcase.inspect.json
+```
+
+The fuzz-seed artifacts were produced from the rebuilt image
+`3dshit-test:local` (manifest
+`sha256:c1f8e608cce820760de13d3417116f20e79885e1ae0f158b5b7dc1adc22478c5`)
+with the hardened options in `AGENTS.md` and these in-container commands:
+
+```sh
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+  ./build/linux/3dshit render examples/fuzz-seed.3dshit \
+  --output test-results/fuzz-seed.png
+./build/linux/3dshit inspect examples/fuzz-seed.3dshit --json \
+  > test-results/fuzz-seed.inspect.json
+```
+
+The capture was checked for a successful fixed-orthographic evaluation, twelve
+parts in `seed-platform`, and an empty diagnostics array. SHA-256 digests:
+
+```text
+6c0959800c55eec587d0e7b0ab95aca5f8043c2aa1e760e57f63590e92dcccb2  fuzz-seed.png
+5c9cd423601e716276e2ac38d07e9ed7dacfbc6f62a8d21f3f639e70c28eb182  fuzz-seed.inspect.json
 ```
 
 ```sh
