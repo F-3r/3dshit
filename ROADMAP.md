@@ -54,16 +54,17 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 ## 3. Build the Forth-like language
 
 - [x] Implement tokenizer, value stack, and interpreter.
-- [ ] Add a general word registry for built-ins and user definitions.
+- [x] Add a general word registry for built-ins.
+- [ ] Extend the word registry with user definitions.
 - [x] Document every implemented word with its stack effect.
 - [x] Add primitive words for cube, wedge, cylinder, cone, sphere, and plane.
 - [x] Add transform words for position, rotation, and scale.
 - [x] Add a pivot transform word.
 - [x] Add flat-color words using hexadecimal and numeric color values.
-- [ ] Add naming, grouping, duplication, and reusable definitions.
+- [x] Add duplication with `dup`.
 - [x] Add naming.
 - [x] Add comments.
-- [ ] Add grouping, duplication, reusable definitions, constants, arithmetic, and basic control flow.
+- [ ] Add grouping, reusable definitions, constants, arithmetic, and basic control flow.
 - [ ] Add `words`, `describe`, and `validate` introspection words.
 - [ ] Version the language and reject incompatible scripts clearly.
 

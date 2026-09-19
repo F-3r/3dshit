@@ -35,6 +35,7 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `scale` | `( part x y z -- part )` | Set scale along each local axis. |
 | `pivot` | `( part x y z -- part )` | Set the local point around which rotation and scale occur. |
 | `color` | `( part string -- part )` or `( part r g b -- part )` | Set flat color from hexadecimal text or normalized channels. |
+| `dup` | `( value -- value value )` | Duplicate the top value; copied unfinished parts can be modified independently. |
 | `add` | `( part -- )` | Validate and append the part to the candidate model. |
 | `begin`, `commit` | `( -- )` | Optional transaction markers; the stack must be empty. |
 

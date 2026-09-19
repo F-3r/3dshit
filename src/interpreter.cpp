@@ -1,5 +1,6 @@
 #include "3dshit/interpreter.hpp"
 
+#include <array>
 #include <cerrno>
 #include <charconv>
 #include <cmath>
@@ -23,6 +24,65 @@ struct Token {
 };
 
 using Value = std::variant<double, std::string, Part>;
+
+enum class BuiltinWordId {
+    Primitive,
+    Begin,
+    Commit,
+    Name,
+    Position,
+    Rotation,
+    Scale,
+    Pivot,
+    Color,
+    Add,
+    Dup,
+};
+
+struct BuiltinWord {
+    std::string_view name;
+    std::string_view stack_effect;
+    std::string_view description;
+    BuiltinWordId id;
+    Primitive primitive{Primitive::Cube};
+};
+
+class BuiltinWordRegistry {
+public:
+    [[nodiscard]] const BuiltinWord* find(std::string_view name) const noexcept {
+        for (const BuiltinWord& word : words_) {
+            if (word.name == name) return &word;
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] const auto& words() const noexcept { return words_; }
+
+private:
+    const std::array<BuiltinWord, 16> words_{{
+        {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
+        {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
+        {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
+        {"cone", "( -- part )", "Create a cone.", BuiltinWordId::Primitive, Primitive::Cone},
+        {"sphere", "( -- part )", "Create a sphere.", BuiltinWordId::Primitive, Primitive::Sphere},
+        {"plane", "( -- part )", "Create a plane.", BuiltinWordId::Primitive, Primitive::Plane},
+        {"begin", "( -- )", "Begin a model transaction.", BuiltinWordId::Begin},
+        {"commit", "( -- )", "Commit a model transaction.", BuiltinWordId::Commit},
+        {"name", "( part string -- part )", "Set the part name.", BuiltinWordId::Name},
+        {"position", "( part x y z -- part )", "Set the part position.", BuiltinWordId::Position},
+        {"rotation", "( part x y z -- part )", "Set the part rotation.", BuiltinWordId::Rotation},
+        {"scale", "( part x y z -- part )", "Set the part scale.", BuiltinWordId::Scale},
+        {"pivot", "( part x y z -- part )", "Set the part pivot.", BuiltinWordId::Pivot},
+        {"color", "( part color -- part )", "Set the part color.", BuiltinWordId::Color},
+        {"add", "( part -- )", "Append a part to the model.", BuiltinWordId::Add},
+        {"dup", "( value -- value value )", "Duplicate the top stack value.", BuiltinWordId::Dup},
+    }};
+};
+
+const BuiltinWordRegistry& builtin_words() {
+    static const BuiltinWordRegistry registry;
+    return registry;
+}
 
 bool is_space(char c) {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n';
@@ -199,34 +259,47 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     };
 
     for (const Token& token : *token_list) {
-        if (token.kind == TokenKind::Number) stack.emplace_back(token.number);
-        else if (token.kind == TokenKind::String) stack.emplace_back(token.text);
-        else if (const PartDefinition* definition = catalog_.find(token.text)) {
-            stack.emplace_back(Part{0, definition->primitive});
-        }
-        else if (token.text == "begin" || token.text == "commit") {
+        if (token.kind == TokenKind::Number) {
+            stack.emplace_back(token.number);
+        } else if (token.kind == TokenKind::String) {
+            stack.emplace_back(token.text);
+        } else {
+            const BuiltinWord* word = builtin_words().find(token.text);
+            if (!word) return fail(token, "unknown word '" + token.text + "'");
+
+            switch (word->id) {
+            case BuiltinWordId::Primitive:
+                stack.emplace_back(Part{0, word->primitive});
+                break;
+            case BuiltinWordId::Begin:
+            case BuiltinWordId::Commit:
             if (!stack.empty()) {
                 return fail(token, "'" + token.text + "' requires an empty stack");
             }
-        }
-        else if (token.text == "name") {
+                break;
+            case BuiltinWordId::Name:
             if (stack.size() < 2 || !std::holds_alternative<Part>(stack[stack.size() - 2]) ||
                 !std::holds_alternative<std::string>(stack.back())) {
                 return fail(token, "'name' expects: primitive \"name\"");
             }
             std::get<Part>(stack[stack.size() - 2]).name = std::move(std::get<std::string>(stack.back()));
             stack.pop_back();
-        } else if (token.text == "position" || token.text == "rotation" ||
-                   token.text == "scale" || token.text == "pivot") {
-            Vec3 value;
-            if (!pop_vec3(token, value)) return result;
-            Part* part = require_part(token);
-            if (!part) return result;
-            if (token.text == "position") part->transform.position = value;
-            else if (token.text == "rotation") part->transform.rotation = value;
-            else if (token.text == "scale") part->transform.scale = value;
-            else part->transform.pivot = value;
-        } else if (token.text == "color") {
+                break;
+            case BuiltinWordId::Position:
+            case BuiltinWordId::Rotation:
+            case BuiltinWordId::Scale:
+            case BuiltinWordId::Pivot: {
+                Vec3 value;
+                if (!pop_vec3(token, value)) return result;
+                Part* part = require_part(token);
+                if (!part) return result;
+                if (word->id == BuiltinWordId::Position) part->transform.position = value;
+                else if (word->id == BuiltinWordId::Rotation) part->transform.rotation = value;
+                else if (word->id == BuiltinWordId::Scale) part->transform.scale = value;
+                else part->transform.pivot = value;
+                break;
+            }
+            case BuiltinWordId::Color:
             if (stack.size() >= 2 && std::holds_alternative<Part>(stack[stack.size() - 2]) &&
                 std::holds_alternative<std::string>(stack.back())) {
                 auto color = parse_hex_color(std::get<std::string>(stack.back()));
@@ -240,15 +313,21 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 if (!part) return result;
                 part->color = {rgb.x, rgb.y, rgb.z, 1.0F};
             }
-        } else if (token.text == "add") {
-            Part* part = require_part(token);
-            if (!part) return result;
-            if (candidate.size() >= limits_.max_parts) return fail(token, "part limit exceeded");
-            candidate.add(std::move(*part));
-            part_locations.emplace_back(token.line, token.column);
-            stack.pop_back();
-        } else {
-            return fail(token, "unknown word '" + token.text + "'");
+                break;
+            case BuiltinWordId::Add: {
+                Part* part = require_part(token);
+                if (!part) return result;
+                if (candidate.size() >= limits_.max_parts) return fail(token, "part limit exceeded");
+                candidate.add(std::move(*part));
+                part_locations.emplace_back(token.line, token.column);
+                stack.pop_back();
+                break;
+            }
+            case BuiltinWordId::Dup:
+                if (stack.empty()) return fail(token, "'dup' requires a value");
+                stack.push_back(stack.back());
+                break;
+            }
         }
 
         if (stack.size() > limits_.max_stack_depth) return fail(token, "stack limit exceeded");

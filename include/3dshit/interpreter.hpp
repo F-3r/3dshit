@@ -42,7 +42,6 @@ public:
 
 private:
     InterpreterLimits limits_;
-    PartCatalog catalog_;
 };
 
 [[nodiscard]] EvaluationResult evaluate(std::string_view source,

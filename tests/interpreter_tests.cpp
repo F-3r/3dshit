@@ -91,6 +91,23 @@ void accepts_explicit_transaction_markers() {
     assert(model.size() == 1);
 }
 
+void duplicates_unfinished_parts_independently() {
+    ModelDocument model;
+    const auto result = evaluate(
+        "cube \"source\" name 1 2 3 position dup \"copy\" name 1 0 0 color add add",
+        model);
+    assert(result.ok());
+    assert(model.size() == 2);
+    assert(model.parts()[0].id == 1);
+    assert(model.parts()[0].name == "copy");
+    assert(close(model.parts()[0].color.r, 1.0F));
+    assert(close(model.parts()[0].color.g, 0.0F));
+    assert(model.parts()[1].id == 2);
+    assert(model.parts()[1].name == "source");
+    assert(model.parts()[1].transform.position == (Vec3{1.0F, 2.0F, 3.0F}));
+    assert(model.parts()[1].color == Color{});
+}
+
 void reports_parse_and_stack_errors() {
     ModelDocument model;
     auto unterminated = evaluate("cube \"oops", model);
@@ -108,6 +125,10 @@ void reports_parse_and_stack_errors() {
 
     auto unfinished = evaluate("cube", model);
     assert(!unfinished);
+
+    auto dup_underflow = evaluate("dup", model);
+    assert(!dup_underflow);
+    assert(dup_underflow.diagnostics[0].message == "'dup' requires a value");
 }
 
 void enforces_limits_and_validation() {
@@ -117,6 +138,11 @@ void enforces_limits_and_validation() {
     assert(!tiny.evaluate("\"12345\"", model));
     assert(!tiny.evaluate("1 2 3", model));
     assert(!evaluate("cube 2 0 0 color add", model));
+
+    Interpreter shallow({8, 1, 1, 4});
+    const auto duplicated = shallow.evaluate("cube dup add add", model);
+    assert(!duplicated);
+    assert(duplicated.diagnostics[0].message == "stack limit exceeded");
 
     Part invalid_pivot;
     invalid_pivot.transform.pivot.x = std::numeric_limits<float>::infinity();
@@ -190,6 +216,7 @@ int main() {
     evaluates_every_primitive_and_properties();
     evaluation_is_fresh_and_atomic();
     accepts_explicit_transaction_markers();
+    duplicates_unfinished_parts_independently();
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();
     file_watcher_reloads_immediately();
