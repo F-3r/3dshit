@@ -1,0 +1,31 @@
+3dshit 1
+camera-fixed-orthographic
+0.4 0.8 0.6 light-direction
+0.85 light-intensity
+
+: marker
+  cube
+;
+
+"platform" group
+  plane "ground" name
+    0 -0.7 0 position
+    6 0.1 4 scale
+    "#1e293b" color
+    add
+
+  "markers" group
+    5 times
+      marker
+      i 1.1 * -2.2 + 0 0 position
+      i 15 * 0 0 rotation
+      i 0.15 * 0.35 + 1 1 scale
+      i if
+        "#fb7185" color
+      else
+        "#38bdf8" color
+      then
+      add
+    end
+  end-group
+end-group

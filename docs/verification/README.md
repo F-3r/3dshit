@@ -27,6 +27,13 @@ container and Xvfb workflow documented in `AGENTS.md`.
 - `lighting-study.inspect.json`: the corresponding in-container CLI inspection;
   it records the normalized lighting direction, intensity, seven parts, and no
   diagnostics.
+- `adversarial-showcase.png`: the six-part fixed-orthographic showcase rendered
+  from `examples/adversarial-showcase.3dshit` under ARM64 Linux/Xvfb. It shows
+  the bounded conditional marker sequence, nested group path, and authored
+  lighting marker.
+- `adversarial-showcase.inspect.json`: the corresponding in-container CLI
+  inspection; it records normalized lighting, six parts, representative
+  transforms/colors, nested group paths, and no diagnostics.
 - `live-reload-signal.mp4`: four seconds of the real persistent viewport. The
   watched source is atomically edited during capture; the high blue signal
   becomes a lower magenta signal while the same live process remains open.
@@ -137,6 +144,26 @@ The conditional-parade artifacts were produced from image
 with the hardened options in `AGENTS.md` and these in-container commands. The
 outputs were copied unchanged from the bind-mounted `test-results/` directory
 into this directory and verified byte-for-byte.
+
+The adversarial-showcase artifacts were produced from the rebuilt image
+`3dshit-test:local` (manifest
+`sha256:d5970dc3a9d80fea40b8d3978f8cf1ff016911a424e8d78446f51a623f87cf52`)
+with the hardened options in `AGENTS.md` and these in-container commands:
+
+```sh
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+  ./build/linux/3dshit render examples/adversarial-showcase.3dshit \
+  --output test-results/adversarial-showcase.png
+./build/linux/3dshit inspect examples/adversarial-showcase.3dshit --json \
+  > test-results/adversarial-showcase.inspect.json
+```
+
+SHA-256 digests:
+
+```text
+6589d087b1263a725696a36ca08818863c4c7fd0c285c91a3f3150623b67a7b3  adversarial-showcase.png
+25ce8930c7922af4e29fd914fea7d4faa164d8328cc4ee2f13c1c7dfc418975c  adversarial-showcase.inspect.json
+```
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x1000x24" \

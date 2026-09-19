@@ -205,6 +205,22 @@ path when `add` commits it; grouping does not change transforms or rendering.
 Unmatched markers and empty names fail the complete evaluation atomically. See
 `examples/grouped-robot.3dshit` for a model organized into body and limb groups.
 
+## Bounded adversarial inputs
+
+The interpreter rejects malformed or hostile input deterministically before it
+can replace the last valid model. Tokenization, stack growth, strings,
+instructions, recursive calls, repetition, groups, conditionals, and model
+parts each have explicit bounds; malformed nesting, invalid declarations,
+unsupported escapes, out-of-range numbers, and unknown words produce one
+source-located diagnostic. The complete failure leaves the caller's document
+unchanged, including when a private candidate had already built parts.
+
+Run the focused suite with `make test-adversarial`. It has a portable
+five-second process timeout on macOS and Linux and reads the representative
+fixtures under `tests/fixtures/adversarial/`. The valid
+`examples/adversarial-showcase.3dshit` fixture exercises the same bounded
+control flow and is suitable for a headless renderer capture.
+
 ## Source and vendored dependency layout
 
 The build expects application sources in `src/*.cpp`, public headers in `include/`, and core test sources in `tests/core/*.cpp`. It expects a complete, pinned raylib source release at `vendor/raylib`; in particular, `vendor/raylib/src/raylib.h` and raylib's C source files must be present. Commit that directory to the repository together with the upstream version, license, source URL, and checksum. Normal `make` and container test runs neither download nor update raylib.
