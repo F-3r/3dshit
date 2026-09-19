@@ -76,6 +76,9 @@ container and Xvfb workflow documented in `AGENTS.md`.
   background pixels and nonzero model pixels.
 - `png-options-transparent.inspect.json`: the corresponding in-container
   inspection of the seven-part lighting example.
+- `png-output-contract.png` and `png-output-contract.inspect.json`: the fixed
+  orthographic, three-part PNG output-contract fixture rendered at 640x360 and
+  inspected under ARM64 Linux/Xvfb by `scripts/container-test.sh`.
 
 ## Deterministic one-shot capture
 
@@ -135,6 +138,14 @@ SHA-256 digests:
 ```text
 51d41dc3a3040ccfc4699d56aa8b68c3cd01ba964c19f9341bc3658ffcf6ac0f  png-options-transparent.png
 4f56dd93fb2576c69b95817059d17784c148013b39419b5e011188d9d935c724  png-options-transparent.inspect.json
+```
+
+PNG output-contract provenance from the final hardened container capture:
+
+```text
+image: sha256:2c59ed6573a1804666bc6603d9c896dd1c3bed8f514f43a8ba63647f70b85a58
+png-output-contract.png: e381db5ce883ee7fb0299910a73a5a380d586e38d6652cb76213474b43ef078f
+png-output-contract.inspect.json: fd7ff5f345f11501bb447492736ff02035ce244e997923dcd25b93507bda73fe
 ```
 
 The language-reference tour was produced from image `3dshit-test:local`

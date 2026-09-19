@@ -21,6 +21,8 @@ rm -f test-results/hello.png test-results/adversarial-showcase.png \
     test-results/complex-repeat.inspect.json test-results/complex-repeat.log \
     test-results/reference-tour.png test-results/reference-tour.inspect.json \
     test-results/package-smoke.png test-results/package-smoke.inspect.json \
+    test-results/png-output-contract.png \
+    test-results/png-output-contract.inspect.json \
     test-results/package-linux-tz-a.tar.gz test-results/package-linux-tz-b.tar.gz
 
 make test-core
@@ -77,6 +79,13 @@ xvfb-run -a -s "-screen 0 1440x1000x24" \
 ./build/linux/3dshit inspect examples/reference-tour.3dshit --json \
     > test-results/reference-tour.inspect.json
 
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+    ./build/linux/3dshit render examples/png-output-contract.3dshit \
+    --output test-results/png-output-contract.png \
+    --width 640 --height 360
+./build/linux/3dshit inspect examples/png-output-contract.3dshit --json \
+    > test-results/png-output-contract.inspect.json
+
 test -s test-results/hello.png || {
     echo "error: expected non-empty test-results/hello.png" >&2
     exit 1
@@ -117,6 +126,24 @@ test -s test-results/reference-tour.inspect.json || {
     echo "error: expected non-empty reference-tour inspection" >&2
     exit 1
 }
+test -s test-results/png-output-contract.png || {
+    echo "error: expected non-empty test-results/png-output-contract.png" >&2
+    exit 1
+}
+if ! png_dimensions=$(ffprobe -v error -select_streams v:0 \
+    -show_entries stream=width,height -of csv=p=0 \
+    test-results/png-output-contract.png); then
+    echo "error: png-output-contract.png is not a valid readable PNG" >&2
+    exit 1
+fi
+test "$png_dimensions" = '640,360' || {
+    echo "error: png-output-contract.png has dimensions $png_dimensions, expected 640,360" >&2
+    exit 1
+}
+test -s test-results/png-output-contract.inspect.json || {
+    echo "error: expected non-empty PNG output-contract inspection" >&2
+    exit 1
+}
 grep -F '"ok":true' test-results/fuzz-seed.inspect.json >/dev/null
 grep -F '"cameraMode":"fixed-orthographic"' \
     test-results/fuzz-seed.inspect.json >/dev/null
@@ -136,6 +163,11 @@ grep -F 'RENDER: primitive mesh cache ready (5 reusable meshes)' \
 grep -F '"ok":true' test-results/reference-tour.inspect.json >/dev/null
 grep -F '"partCount":4' test-results/reference-tour.inspect.json >/dev/null
 grep -F '"diagnostics":[]' test-results/reference-tour.inspect.json >/dev/null
+grep -F '"ok":true' test-results/png-output-contract.inspect.json >/dev/null
+grep -F '"cameraMode":"fixed-orthographic"' \
+    test-results/png-output-contract.inspect.json >/dev/null
+grep -F '"partCount":3' test-results/png-output-contract.inspect.json >/dev/null
+grep -F '"diagnostics":[]' test-results/png-output-contract.inspect.json >/dev/null
 upload_count=$(grep -c 'RENDER: primitive mesh upload (' \
     test-results/complex-repeat.log || true)
 unload_count=$(grep -c 'RENDER: primitive mesh unload (' \

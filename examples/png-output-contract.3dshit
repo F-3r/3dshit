@@ -1,0 +1,8 @@
+3dshit 1
+camera-fixed-orthographic
+
+begin
+  plane 0 -0.6 0 position 5 0.1 4 scale "#111827" color add
+  cube 0 0.5 0 position 1.4 1.1 1.4 scale "#22d3ee" color add
+  sphere 0 1.9 0 position 0.55 0.55 0.55 scale "#f59e0b" color add
+commit

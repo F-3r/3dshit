@@ -373,6 +373,13 @@ overlay while preserving the model's alpha in the PNG background. For example:
   --output preview.png --width 1024 --height 768 --transparent
 ```
 
+PNG preview export is the supported output contract. Model interchange exports
+(including OBJ and GLB/glTF), export-scale and coordinate-system controls, and
+validation in independent model viewers are intentionally out of scope until a
+model-export format is adopted. `examples/png-output-contract.3dshit` is the
+small checked-in fixture for the fixed-camera PNG render contract; the container
+test renders it at 640x360 and verifies its three-part inspection.
+
 The compatibility form `3dshit --once FILE --screenshot OUTPUT.png` accepts
 the same `--width`, `--height`, and `--transparent` options. Both forms render
 into an RGBA target before export, so transparent captures contain zero-alpha
