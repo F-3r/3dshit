@@ -127,6 +127,35 @@ make-block "first" name 1 2 3 place
     assert(model.parts()[0].primitive == Primitive::Sphere);
 }
 
+void evaluates_numeric_arithmetic() {
+    ModelDocument model;
+    const auto result = evaluate(
+        "cube 2 3 + 9 4 - 2 3 * position 8 2 / 3 2 - 5 2 + scale add",
+        model);
+    assert(result.ok());
+    assert(model.size() == 1);
+    assert(model.parts()[0].transform.position == (Vec3{5.0F, 5.0F, 6.0F}));
+    assert(model.parts()[0].transform.scale == (Vec3{4.0F, 1.0F, 7.0F}));
+}
+
+void rejects_invalid_arithmetic_atomically() {
+    ModelDocument model;
+    assert(evaluate("cube add", model));
+
+    const auto check = [&](std::string_view source, std::string_view message) {
+        const auto result = evaluate(source, model);
+        assert(!result);
+        assert(result.diagnostics.size() == 1);
+        assert(result.diagnostics[0].message == message);
+        assert(model.size() == 1);
+        assert(model.parts()[0].primitive == Primitive::Cube);
+    };
+    check("1 +", "'+' expects: number number");
+    check("cube 1 +", "'+' expects: number number");
+    check("1 0 /", "'/' division by zero");
+    check("1e308 1e308 *", "'*' produced a non-finite result");
+}
+
 void rejects_invalid_or_unbounded_definitions() {
     ModelDocument model;
     assert(evaluate("cube add", model));
@@ -258,6 +287,7 @@ void complex_examples_evaluate() {
     };
 
     check("examples/castle.3dshit", 27);
+    check("examples/arithmetic-garden.3dshit", 15);
     check("examples/starfighter.3dshit", 23);
     check("examples/spiral-tower.3dshit", 18);
 }
@@ -271,6 +301,8 @@ int main() {
     accepts_explicit_transaction_markers();
     duplicates_unfinished_parts_independently();
     evaluates_reusable_definitions();
+    evaluates_numeric_arithmetic();
+    rejects_invalid_arithmetic_atomically();
     rejects_invalid_or_unbounded_definitions();
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();

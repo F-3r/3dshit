@@ -39,6 +39,10 @@ enum class BuiltinWordId {
     Color,
     Add,
     Dup,
+    Plus,
+    Minus,
+    Multiply,
+    Divide,
 };
 
 struct BuiltinWord {
@@ -61,7 +65,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 16> words_{{
+    const std::array<BuiltinWord, 20> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -78,6 +82,10 @@ private:
         {"color", "( part color -- part )", "Set the part color.", BuiltinWordId::Color},
         {"add", "( part -- )", "Append a part to the model.", BuiltinWordId::Add},
         {"dup", "( value -- value value )", "Duplicate the top stack value.", BuiltinWordId::Dup},
+        {"+", "( a b -- sum )", "Add two numbers.", BuiltinWordId::Plus},
+        {"-", "( a b -- difference )", "Subtract b from a.", BuiltinWordId::Minus},
+        {"*", "( a b -- product )", "Multiply two numbers.", BuiltinWordId::Multiply},
+        {"/", "( a b -- quotient )", "Divide a by b.", BuiltinWordId::Divide},
     }};
 };
 
@@ -396,6 +404,33 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     if (stack.empty()) return fail(token, "'dup' requires a value");
                     stack.push_back(stack.back());
                     break;
+                case BuiltinWordId::Plus:
+                case BuiltinWordId::Minus:
+                case BuiltinWordId::Multiply:
+                case BuiltinWordId::Divide: {
+                    if (stack.size() < 2 ||
+                        !std::holds_alternative<double>(stack[stack.size() - 2]) ||
+                        !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'" + token.text + "' expects: number number");
+                    }
+                    const double left = std::get<double>(stack[stack.size() - 2]);
+                    const double right = std::get<double>(stack.back());
+                    if (word->id == BuiltinWordId::Divide && right == 0.0) {
+                        return fail(token, "'/' division by zero");
+                    }
+                    double value = 0.0;
+                    if (word->id == BuiltinWordId::Plus) value = left + right;
+                    else if (word->id == BuiltinWordId::Minus) value = left - right;
+                    else if (word->id == BuiltinWordId::Multiply) value = left * right;
+                    else value = left / right;
+                    if (!std::isfinite(value)) {
+                        return fail(token, "'" + token.text +
+                            "' produced a non-finite result");
+                    }
+                    stack.pop_back();
+                    stack.back() = value;
+                    break;
+                }
                 }
             }
 

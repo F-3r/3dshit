@@ -1,0 +1,99 @@
+begin
+
+\ Every transform below uses a value produced by +, -, *, or /.
+plane "foundation" name
+  0 1 10 / 0 position
+  2 3 + 1 8 2 / scale
+  "#283747" color
+add
+
+cube "plinth" name
+  0 1 4 / 0 position
+  8 2 / 1 2 / 3 1 + scale
+  "#4b6584" color
+add
+
+\ Four columns: subtraction and division produce mirrored coordinates.
+cylinder "northwest-column" name
+  1 3 - 1 2 / 3 2 / position
+  1 2 / 5 2 / 1 2 / scale
+  "#45aaf2" color
+add
+
+cylinder "northeast-column" name
+  3 1 - 1 2 / 3 2 / position
+  2 4 / 5 2 / 2 4 / scale
+  "#45aaf2" color
+add
+
+cylinder "southwest-column" name
+  2 4 - 1 2 / 0 3 2 / - position
+  3 6 / 5 2 / 3 6 / scale
+  "#2d98da" color
+add
+
+cylinder "southeast-column" name
+  1 1 + 1 2 / 0 3 2 / - position
+  4 8 / 5 2 / 4 8 / scale
+  "#2d98da" color
+add
+
+cube "roof" name
+  0 3 1 10 / + 0 position
+  3 3 2 / + 1 2 / 7 2 / scale
+  "#a55eea" color
+add
+
+cylinder "beacon-stem" name
+  0 3 7 20 / + 0 position
+  1 3 / 7 10 / 1 3 / scale
+  "#fed330" color
+add
+
+sphere "beacon" name
+  0 4 3 10 / - 0 position
+  3 4 / 3 4 / 3 4 / scale
+  "#ffdd59" color
+add
+
+\ Corner lights use arithmetic for both placement and size.
+sphere "northwest-light" name
+  1 3 - 5 2 / 1 1 + position
+  1 2 / 1 2 / 1 2 / scale
+  "#fc5c65" color
+add
+
+sphere "northeast-light" name
+  3 1 - 5 2 / 4 2 / position
+  2 4 / 2 4 / 2 4 / scale
+  "#fd9644" color
+add
+
+sphere "southwest-light" name
+  2 4 - 5 2 / 0 2 1 + - position
+  3 6 / 3 6 / 3 6 / scale
+  "#26de81" color
+add
+
+sphere "southeast-light" name
+  1 1 + 5 2 / 0 1 2 + - position
+  4 8 / 4 8 / 4 8 / scale
+  "#2bcbba" color
+add
+
+\ Crossed fins crown the structure.
+wedge "left-fin" name
+  0 7 2 / 0 position
+  6 5 / 1 4 / 6 5 / scale
+  0 4 5 * 9 5 * rotation
+  "#eb3b5a" color
+add
+
+wedge "right-fin" name
+  0 7 2 / 0 position
+  6 5 / 1 4 / 6 5 / scale
+  0 0 4 5 * - 9 5 * rotation
+  "#8854d0" color
+add
+
+commit

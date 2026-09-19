@@ -36,6 +36,10 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `pivot` | `( part x y z -- part )` | Set the local point around which rotation and scale occur. |
 | `color` | `( part string -- part )` or `( part r g b -- part )` | Set flat color from hexadecimal text or normalized channels. |
 | `dup` | `( value -- value value )` | Duplicate the top value; copied unfinished parts can be modified independently. |
+| `+` | `( a b -- sum )` | Add two numbers. |
+| `-` | `( a b -- difference )` | Subtract `b` from `a`. |
+| `*` | `( a b -- product )` | Multiply two numbers. |
+| `/` | `( a b -- quotient )` | Divide `a` by `b`; division by zero is an error. |
 | `add` | `( part -- )` | Validate and append the part to the candidate model. |
 | `begin`, `commit` | `( -- )` | Optional transaction markers; the stack must be empty. |
 
@@ -49,8 +53,12 @@ red-cube 0 1 0 position add
 ```
 
 Execution is bounded by instruction-count and call-depth limits, including recursive user words.
+Arithmetic rejects non-numeric operands, division by zero, and non-finite results.
 
 `examples/spiral-tower.3dshit` demonstrates repeated construction with `dup`: one unfinished cube remains on the stack as a template while independently transformed copies are added as successive tower levels.
+
+`examples/arithmetic-garden.3dshit` uses all four arithmetic words to derive the
+positions, scales, and rotations of a small symmetrical monument.
 
 ## Source and vendored dependency layout
 
