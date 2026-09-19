@@ -1,0 +1,10 @@
+3dshit 1
+
+\ Fixed projection and explicit geometry make this a stable capture fixture.
+camera-fixed-orthographic
+
+begin
+  plane "ground" name 0 -0.6 0 position 5 0.1 4 scale "#172033" color add
+  cube "center" name 0 0.45 0 position 1.1 0.9 1.1 scale "#22d3ee" color add
+  sphere "cap" name 0 1.65 0 position 0.5 0.5 0.5 scale "#f59e0b" color add
+commit

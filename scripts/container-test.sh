@@ -23,7 +23,9 @@ rm -f test-results/hello.png test-results/adversarial-showcase.png \
     test-results/package-smoke.png test-results/package-smoke.inspect.json \
     test-results/png-output-contract.png \
     test-results/png-output-contract.inspect.json \
-    test-results/package-linux-tz-a.tar.gz test-results/package-linux-tz-b.tar.gz
+    test-results/package-linux-tz-a.tar.gz test-results/package-linux-tz-b.tar.gz \
+    test-results/reproducible-build.png \
+    test-results/reproducible-build.inspect.json
 
 make test-core
 make test-adversarial
@@ -39,7 +41,7 @@ cmp -s test-results/package-linux-tz-a.tar.gz \
     exit 1
 }
 RELEASE_VERIFY_WORKDIR=test-results \
-    ./scripts/verify-release-package.sh dist/3dshit-linux.tar.gz
+    ./scripts/verify-release-package.sh test-results/package-linux-tz-a.tar.gz
 test -s test-results/package-smoke.png || {
     echo "error: expected non-empty test-results/package-smoke.png" >&2
     exit 1
@@ -85,6 +87,12 @@ xvfb-run -a -s "-screen 0 1440x1000x24" \
     --width 640 --height 360
 ./build/linux/3dshit inspect examples/png-output-contract.3dshit --json \
     > test-results/png-output-contract.inspect.json
+
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+    ./build/linux/3dshit render examples/reproducible-build.3dshit \
+    --output test-results/reproducible-build.png
+./build/linux/3dshit inspect examples/reproducible-build.3dshit --json \
+    > test-results/reproducible-build.inspect.json
 
 test -s test-results/hello.png || {
     echo "error: expected non-empty test-results/hello.png" >&2
@@ -144,6 +152,14 @@ test -s test-results/png-output-contract.inspect.json || {
     echo "error: expected non-empty PNG output-contract inspection" >&2
     exit 1
 }
+test -s test-results/reproducible-build.png || {
+    echo "error: expected non-empty reproducible-build.png" >&2
+    exit 1
+}
+test -s test-results/reproducible-build.inspect.json || {
+    echo "error: expected non-empty reproducible-build inspection" >&2
+    exit 1
+}
 grep -F '"ok":true' test-results/fuzz-seed.inspect.json >/dev/null
 grep -F '"cameraMode":"fixed-orthographic"' \
     test-results/fuzz-seed.inspect.json >/dev/null
@@ -168,6 +184,11 @@ grep -F '"cameraMode":"fixed-orthographic"' \
     test-results/png-output-contract.inspect.json >/dev/null
 grep -F '"partCount":3' test-results/png-output-contract.inspect.json >/dev/null
 grep -F '"diagnostics":[]' test-results/png-output-contract.inspect.json >/dev/null
+grep -F '"ok":true' test-results/reproducible-build.inspect.json >/dev/null
+grep -F '"cameraMode":"fixed-orthographic"' \
+    test-results/reproducible-build.inspect.json >/dev/null
+grep -F '"partCount":3' test-results/reproducible-build.inspect.json >/dev/null
+grep -F '"diagnostics":[]' test-results/reproducible-build.inspect.json >/dev/null
 upload_count=$(grep -c 'RENDER: primitive mesh upload (' \
     test-results/complex-repeat.log || true)
 unload_count=$(grep -c 'RENDER: primitive mesh unload (' \

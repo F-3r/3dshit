@@ -261,6 +261,10 @@ the accompanying Xvfb render and inspection artifact.
 
 The build expects application sources in `src/*.cpp`, public headers in `include/`, and core test sources in `tests/core/*.cpp`. It expects a complete, pinned raylib source release at `vendor/raylib`; in particular, `vendor/raylib/src/raylib.h` and raylib's C source files must be present. Commit that directory to the repository together with the upstream version, license, source URL, and checksum. Normal `make` and container test runs neither download nor update raylib.
 
+The authoritative provenance, license status, offline build, deterministic
+packaging, and hardened ARM64/Xvfb verification procedure is in
+[`docs/reproducible-build.md`](docs/reproducible-build.md).
+
 ## Native macOS build
 
 Install Apple's Command Line Tools, then run:
