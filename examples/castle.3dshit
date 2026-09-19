@@ -1,0 +1,40 @@
+begin
+
+\ central keep
+cube "keep" name 0 2.25 0 position 3.6 4.5 3.2 scale "#8793a1" color add
+cube "keep-door" name 0 0.95 1.63 position 0.85 1.9 0.18 scale "#493a32" color add
+cube "keep-window-left" name -0.85 2.75 1.63 position 0.38 0.72 0.16 scale "#8bd5e8" color add
+cube "keep-window-right" name 0.85 2.75 1.63 position 0.38 0.72 0.16 scale "#8bd5e8" color add
+
+\ four corner towers
+cylinder "tower-front-left" name -2.65 2.0 2.35 position 1.65 4.0 1.65 scale "#707b88" color add
+cone "roof-front-left" name -2.65 4.65 2.35 position 2.05 1.5 2.05 scale "#a74646" color add
+cylinder "tower-front-right" name 2.65 2.0 2.35 position 1.65 4.0 1.65 scale "#707b88" color add
+cone "roof-front-right" name 2.65 4.65 2.35 position 2.05 1.5 2.05 scale "#a74646" color add
+cylinder "tower-back-left" name -2.65 2.0 -2.35 position 1.65 4.0 1.65 scale "#707b88" color add
+cone "roof-back-left" name -2.65 4.65 -2.35 position 2.05 1.5 2.05 scale "#a74646" color add
+cylinder "tower-back-right" name 2.65 2.0 -2.35 position 1.65 4.0 1.65 scale "#707b88" color add
+cone "roof-back-right" name 2.65 4.65 -2.35 position 2.05 1.5 2.05 scale "#a74646" color add
+
+\ front curtain walls and gatehouse
+cube "wall-front-left" name -1.55 1.35 2.7 position 1.45 2.7 0.55 scale "#98a2ad" color add
+cube "wall-front-right" name 1.55 1.35 2.7 position 1.45 2.7 0.55 scale "#98a2ad" color add
+cube "gatehouse" name 0 1.65 2.8 position 1.45 3.3 0.85 scale "#7b8794" color add
+cube "gate" name 0 0.85 3.24 position 0.72 1.7 0.12 scale "#332b28" color add
+cube "gate-slot" name 0 2.15 3.24 position 0.22 0.48 0.13 scale "#c6ecf3" color add
+
+\ battlements
+cube "merlon-1" name -1.45 4.75 1.25 position 0.45 0.5 0.5 scale "#a8b0b9" color add
+cube "merlon-2" name -0.48 4.75 1.25 position 0.45 0.5 0.5 scale "#a8b0b9" color add
+cube "merlon-3" name 0.48 4.75 1.25 position 0.45 0.5 0.5 scale "#a8b0b9" color add
+cube "merlon-4" name 1.45 4.75 1.25 position 0.45 0.5 0.5 scale "#a8b0b9" color add
+cube "merlon-back-1" name -1.45 4.75 -1.25 position 0.45 0.5 0.5 scale "#a8b0b9" color add
+cube "merlon-back-2" name -0.48 4.75 -1.25 position 0.45 0.5 0.5 scale "#a8b0b9" color add
+cube "merlon-back-3" name 0.48 4.75 -1.25 position 0.45 0.5 0.5 scale "#a8b0b9" color add
+cube "merlon-back-4" name 1.45 4.75 -1.25 position 0.45 0.5 0.5 scale "#a8b0b9" color add
+
+\ flags
+cylinder "flagpole" name 0 6.05 0 position 0.10 2.2 0.10 scale "#ded6b8" color add
+wedge "flag" name 0.45 6.65 0 position 0.9 0.55 0.12 scale 0 0 90 rotation "#f0b429" color add
+
+commit

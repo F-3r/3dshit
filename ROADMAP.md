@@ -1,0 +1,145 @@
+# 3dshit Roadmap
+
+3dshit is a dependency-conscious, code-first low-poly live-coding environment. A model is described by a Forth-like source file and rendered as flat-colored primitive geometry. A continuously running graphical viewport watches that file, reevaluates it after changes, and reflects successful evaluations immediately.
+
+Each `.3dshit` file defines one model asset or character assembled from parts. 3dshit is not a world or scene-composition tool. The viewport camera, grid, axes, and lighting are editor/runtime concerns and are not part of the authored model.
+
+## Principles
+
+- Make code the primary and complete control interface.
+- Use one source file as the canonical input to a live session.
+- Treat one source file as one exported model asset.
+- Keep viewport camera, grid, axes, and lighting out of the model format.
+- Keep the graphical renderer live and responsive while code is evaluated.
+- Apply successful edits atomically without interrupting the render loop.
+- Prefer simple, object-oriented C++ over framework-heavy architecture.
+- Keep the language small, deterministic, inspectable, and agent-friendly.
+- Keep third-party code minimal, pinned, auditable, and vendored.
+- Do not require npm or a JavaScript package manager.
+- Run automated builds and tests in an isolated container.
+- Support a native macOS build for interactive previews.
+- Keep headless operation available for agents, tests, and export.
+
+## 1. Set up the development environment
+
+- [x] Create the initial C++ project structure.
+- [x] Add a minimal raylib application that renders a known model.
+- [x] Vendor a pinned raylib release and record its source and checksum.
+- [x] Add a native macOS build using Apple Clang and Make.
+- [x] Add a Linux ARM64 container build using a pinned base image.
+- [x] Run the container as a non-root user with minimal privileges.
+- [x] Add an Xvfb-based smoke test for headless rendering.
+- [x] Store screenshots and other test artifacts in `test-results/`.
+- [x] Disable container networking during normal builds and tests.
+- [x] Document the native and container workflows.
+
+### Completion criteria
+
+- `make mac` builds 3dshit without Homebrew, npm, Cargo, Conan, or vcpkg.
+- The native executable opens a preview window on macOS.
+- The container builds successfully on ARM64.
+- The headless smoke test renders a known model and writes a screenshot.
+- Repeated builds do not download dependencies.
+
+## 2. Build the model document
+
+- [x] Define `ModelDocument`, `Part`, `Transform`, `Color`, and `PartCatalog`.
+- [x] Keep the document model independent from raylib types.
+- [x] Give every created object a stable identifier.
+- [x] Ensure a document represents exactly one model asset composed of parts.
+- [x] Exclude authored cameras, lights, environments, and world-level entities.
+- [x] Add document validation with structured diagnostics.
+
+## 3. Build the Forth-like language
+
+- [ ] Implement tokenizer, value stack, interpreter, and word registry.
+- [ ] Document every word with its stack effect.
+- [ ] Add primitive words for cube, wedge, cylinder, cone, sphere, and plane.
+- [ ] Add transform words for position, rotation, scale, and pivot.
+- [ ] Add flat-color words using hexadecimal and numeric color values.
+- [ ] Add naming, grouping, duplication, and reusable definitions.
+- [ ] Add comments, constants, arithmetic, and basic control flow.
+- [ ] Add `words`, `describe`, and `validate` introspection words.
+- [ ] Version the language and reject incompatible scripts clearly.
+
+### Example
+
+```forth
+begin
+
+cube
+  "body" name
+  0 0.5 0 position
+  2 1 3 scale
+  "#d97706" color
+add
+
+commit
+```
+
+## 4. Add file-driven live evaluation
+
+- [ ] Execute a script from a file.
+- [ ] Start a persistent graphical session with `3dshit live`.
+- [ ] Watch the active source file and detect replacement as well as in-place writes.
+- [ ] Trigger reevaluation immediately for every observed file change, with no debounce delay.
+- [ ] Read the current file contents and reevaluate the complete file after each change.
+- [ ] Assign evaluations increasing generations so stale results cannot replace newer ones.
+- [ ] Queue model-document updates safely between render frames.
+- [ ] Return structured JSON results and errors when requested.
+- [ ] Treat each complete file evaluation as an atomic transaction.
+- [ ] Replace the rendered model only after successful evaluation and validation.
+- [ ] Preserve the last valid model when reading, parsing, or evaluation fails.
+- [ ] Add deterministic exit codes for automation.
+- [ ] Add execution limits for instructions, stack depth, and memory.
+- [ ] Exclude network, process execution, and unrestricted filesystem words.
+
+### Intended interfaces
+
+```sh
+3dshit live model.3dshit
+3dshit build model.3dshit --output model.glb
+3dshit render model.3dshit --output preview.png
+3dshit inspect model.3dshit --json
+```
+
+## 5. Build the real-time graphical renderer
+
+- [ ] Render the interpreted model continuously using raylib.
+- [ ] Apply committed model changes on the next rendered frame.
+- [ ] Keep rendering and camera input responsive during interpretation.
+- [ ] Add an orbiting perspective camera controlled by the mouse.
+- [ ] Render a ground grid and world axes.
+- [ ] Preserve the preview camera across successful reloads.
+- [ ] Keep the last valid model visible after a script error.
+- [ ] Display concise parse, runtime, and validation errors as an overlay.
+- [ ] Add orthographic and fixed camera modes through DSL words or CLI flags.
+- [ ] Support deterministic frame capture for tests and agent inspection.
+
+## 6. Define scripts and projects
+
+- [ ] Use `.3dshit` as the canonical source format.
+- [ ] Define safe, project-relative script inclusion.
+- [ ] Support reusable local libraries of shapes and procedures.
+- [ ] Add deterministic formatting or canonical output where useful.
+- [ ] Ensure projects can build without network access.
+- [ ] Add example projects and language conformance tests.
+
+## 7. Add output formats
+
+- [ ] Export OBJ as the first simple interchange format.
+- [ ] Export GLB/glTF while preserving flat colors and transforms.
+- [ ] Export PNG previews with configurable dimensions and transparency.
+- [ ] Optionally combine repeated geometry during export.
+- [ ] Add export-scale and coordinate-system flags.
+- [ ] Verify exported models in at least two independent viewers.
+
+## 8. Harden and release
+
+- [ ] Fuzz the tokenizer and interpreter with bounded inputs.
+- [ ] Test malformed and adversarial scripts.
+- [ ] Add resource limits and clean cancellation for agent-generated programs.
+- [ ] Test complex models and optimize repeated primitives.
+- [ ] Add macOS and Linux release packaging.
+- [ ] Document licenses, vendored code, and reproducible build steps.
+- [ ] Publish the language reference and command-line contract.

@@ -1,0 +1,8 @@
+.git
+vendor/raylib/.git
+.gitignore
+build
+test-results
+*.o
+*.d
+.DS_Store

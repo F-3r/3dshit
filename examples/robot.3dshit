@@ -1,0 +1,57 @@
+begin
+
+cube "body" name
+  0 1.65 0 position
+  1.8 2.1 0.9 scale
+  "#3978d4" color
+add
+
+cube "head" name
+  0 3.15 0 position
+  1.35 1.15 1.05 scale
+  "#f2b84b" color
+add
+
+sphere "left-eye" name
+  -0.32 3.28 0.52 position
+  0.18 0.18 0.12 scale
+  "#20252b" color
+add
+
+sphere "right-eye" name
+  0.32 3.28 0.52 position
+  0.18 0.18 0.12 scale
+  "#20252b" color
+add
+
+cylinder "left-arm" name
+  -1.25 1.65 0 position
+  0.34 1.85 0.34 scale
+  "#e25555" color
+add
+
+cylinder "right-arm" name
+  1.25 1.65 0 position
+  0.34 1.85 0.34 scale
+  "#e25555" color
+add
+
+cube "left-leg" name
+  -0.48 0.5 0 position
+  0.58 1.0 0.72 scale
+  "#485363" color
+add
+
+cube "right-leg" name
+  0.48 0.5 0 position
+  0.58 1.0 0.72 scale
+  "#485363" color
+add
+
+cone "antenna" name
+  0 3.95 0 position
+  0.28 0.65 0.28 scale
+  "#7ed957" color
+add
+
+commit

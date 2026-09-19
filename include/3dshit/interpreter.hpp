@@ -1,0 +1,52 @@
+#pragma once
+
+#include "3dshit/model.hpp"
+
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace threedshit {
+
+struct Diagnostic {
+    std::size_t line{1};
+    std::size_t column{1};
+    std::string message;
+};
+
+struct EvaluationResult {
+    std::vector<Diagnostic> diagnostics;
+
+    [[nodiscard]] bool ok() const noexcept { return diagnostics.empty(); }
+    explicit operator bool() const noexcept { return ok(); }
+};
+
+struct InterpreterLimits {
+    std::size_t max_tokens{16'384};
+    std::size_t max_stack_depth{1'024};
+    std::size_t max_parts{4'096};
+    std::size_t max_string_bytes{16'384};
+};
+
+class Interpreter {
+public:
+    explicit Interpreter(InterpreterLimits limits = {});
+
+    // On success, replaces output with a newly evaluated document. On failure,
+    // output is unchanged.
+    [[nodiscard]] EvaluationResult evaluate(std::string_view source,
+                                            ModelDocument& output) const;
+
+    [[nodiscard]] const InterpreterLimits& limits() const noexcept;
+
+private:
+    InterpreterLimits limits_;
+    PartCatalog catalog_;
+};
+
+[[nodiscard]] EvaluationResult evaluate(std::string_view source,
+                                        ModelDocument& output,
+                                        InterpreterLimits limits = {});
+
+} // namespace threedshit

@@ -1,0 +1,36 @@
+begin
+
+\ fuselage and cockpit
+wedge "nose" name 0 1.15 2.5 position 1.4 0.85 3.4 scale 0 0 0 rotation "#d9e0e8" color add
+cube "fuselage" name 0 1.15 -0.2 position 1.35 0.9 3.2 scale "#8996a8" color add
+sphere "cockpit" name 0 1.72 0.55 position 1.0 0.62 1.55 scale "#55b9d3cc" color add
+cube "spine" name 0 1.75 -1.15 position 0.55 0.38 1.8 scale "#5d6a78" color add
+
+\ swept wings
+wedge "left-wing" name -2.25 1.0 -0.55 position 3.4 0.24 2.6 scale 0 -18 0 rotation "#b6c0cc" color add
+wedge "right-wing" name 2.25 1.0 -0.55 position 3.4 0.24 2.6 scale 0 198 0 rotation "#b6c0cc" color add
+cube "left-wing-panel" name -2.45 1.14 -0.55 position 2.1 0.08 1.25 scale 0 -18 0 rotation "#de5b52" color add
+cube "right-wing-panel" name 2.45 1.14 -0.55 position 2.1 0.08 1.25 scale 0 18 0 rotation "#de5b52" color add
+
+\ engines
+cylinder "left-engine" name -0.72 1.05 -2.0 position 0.72 0.72 2.3 scale 90 0 0 rotation "#4b5563" color add
+cylinder "right-engine" name 0.72 1.05 -2.0 position 0.72 0.72 2.3 scale 90 0 0 rotation "#4b5563" color add
+cylinder "left-exhaust" name -0.72 1.05 -3.25 position 0.48 0.48 0.28 scale 90 0 0 rotation "#ff9f43" color add
+cylinder "right-exhaust" name 0.72 1.05 -3.25 position 0.48 0.48 0.28 scale 90 0 0 rotation "#ff9f43" color add
+sphere "left-glow" name -0.72 1.05 -3.48 position 0.34 0.34 0.22 scale "#68d8ffff" color add
+sphere "right-glow" name 0.72 1.05 -3.48 position 0.34 0.34 0.22 scale "#68d8ffff" color add
+
+\ tail and stabilizers
+wedge "tail-fin" name 0 2.05 -2.15 position 0.22 1.75 1.45 scale 0 0 90 rotation "#687587" color add
+wedge "left-stabilizer" name -1.15 1.35 -2.3 position 1.8 0.16 1.15 scale 0 -28 0 rotation "#9ca8b7" color add
+wedge "right-stabilizer" name 1.15 1.35 -2.3 position 1.8 0.16 1.15 scale 0 208 0 rotation "#9ca8b7" color add
+
+\ landing skids and weapons
+cylinder "left-skid" name -0.72 0.35 -0.25 position 0.12 0.12 3.2 scale 90 0 0 rotation "#343b45" color add
+cylinder "right-skid" name 0.72 0.35 -0.25 position 0.12 0.12 3.2 scale 90 0 0 rotation "#343b45" color add
+cylinder "left-cannon" name -2.65 0.82 1.0 position 0.16 0.16 2.6 scale 90 0 0 rotation "#303944" color add
+cylinder "right-cannon" name 2.65 0.82 1.0 position 0.16 0.16 2.6 scale 90 0 0 rotation "#303944" color add
+cone "left-cannon-tip" name -2.65 0.82 2.45 position 0.22 0.5 0.22 scale 90 0 0 rotation "#df4e45" color add
+cone "right-cannon-tip" name 2.65 0.82 2.45 position 0.22 0.5 0.22 scale 90 0 0 rotation "#df4e45" color add
+
+commit

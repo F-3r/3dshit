@@ -1,0 +1,184 @@
+#include "3dshit/interpreter.hpp"
+#include "3dshit/file_watcher.hpp"
+
+#include <cassert>
+#include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <set>
+#include <string>
+
+using namespace threedshit;
+
+namespace {
+
+bool close(float left, float right) { return std::fabs(left - right) < 0.0001F; }
+
+void catalog_exposes_each_builtin_once() {
+    PartCatalog catalog;
+    assert(catalog.definitions().size() == 6);
+    std::set<std::string_view> words;
+    for (const PartDefinition& definition : catalog.definitions()) {
+        assert(!definition.word.empty());
+        assert(definition.word == primitive_name(definition.primitive));
+        assert(words.insert(definition.word).second);
+        assert(catalog.find(definition.word) == &definition);
+    }
+    assert(catalog.find("unknown") == nullptr);
+}
+
+void evaluates_every_primitive_and_properties() {
+    const std::string source = R"(\ a Forth comment
+cube "body" name 0 0.5 0 position 0 45 0 rotation 2 1 3 scale "#d97706" color add
+wedge add
+cylinder 1 0 0 color add // numeric RGB
+cone add
+sphere add
+plane add # shell-style comment
+)";
+    ModelDocument model;
+    EvaluationResult result = evaluate(source, model);
+    assert(result.ok());
+    assert(model.size() == 6);
+    for (std::size_t i = 0; i < model.size(); ++i) {
+        assert(model.parts()[i].id == i + 1);
+    }
+    const Part& cube = model.parts()[0];
+    assert(cube.primitive == Primitive::Cube);
+    assert(cube.name == "body");
+    assert(close(cube.transform.position.y, 0.5F));
+    assert(close(cube.transform.rotation.y, 45.0F));
+    assert(cube.transform.scale == (Vec3{2.0F, 1.0F, 3.0F}));
+    assert(close(cube.color.r, 217.0F / 255.0F));
+    assert(model.parts()[1].primitive == Primitive::Wedge);
+    assert(model.parts()[2].primitive == Primitive::Cylinder);
+    assert(model.parts()[3].primitive == Primitive::Cone);
+    assert(model.parts()[4].primitive == Primitive::Sphere);
+    assert(model.parts()[5].primitive == Primitive::Plane);
+    assert(model.find(4) == &model.parts()[3]);
+}
+
+void evaluation_is_fresh_and_atomic() {
+    ModelDocument model;
+    assert(evaluate("cube add", model));
+    assert(model.size() == 1);
+    assert(model.parts()[0].primitive == Primitive::Cube);
+
+    EvaluationResult bad = evaluate("sphere add\nwat", model);
+    assert(!bad.ok());
+    assert(bad.diagnostics.size() == 1);
+    assert(bad.diagnostics[0].line == 2);
+    assert(bad.diagnostics[0].column == 1);
+    assert(model.size() == 1);
+    assert(model.parts()[0].primitive == Primitive::Cube);
+
+    assert(evaluate("plane add", model));
+    assert(model.size() == 1);
+    assert(model.parts()[0].id == 1);
+    assert(model.parts()[0].primitive == Primitive::Plane);
+}
+
+void accepts_explicit_transaction_markers() {
+    ModelDocument model;
+    assert(evaluate("begin cube add commit", model));
+    assert(model.size() == 1);
+    assert(!evaluate("cube begin add", model));
+    assert(model.size() == 1);
+}
+
+void reports_parse_and_stack_errors() {
+    ModelDocument model;
+    auto unterminated = evaluate("cube \"oops", model);
+    assert(!unterminated);
+    assert(unterminated.diagnostics[0].line == 1);
+    assert(unterminated.diagnostics[0].column == 6);
+
+    auto underflow = evaluate("1 2 position", model);
+    assert(!underflow);
+    assert(underflow.diagnostics[0].column == 5);
+
+    auto unfinished = evaluate("cube", model);
+    assert(!unfinished);
+}
+
+void enforces_limits_and_validation() {
+    ModelDocument model;
+    Interpreter tiny({3, 2, 1, 4});
+    assert(!tiny.evaluate("cube add cube add", model));
+    assert(!tiny.evaluate("\"12345\"", model));
+    assert(!tiny.evaluate("1 2 3", model));
+    assert(!evaluate("cube 2 0 0 color add", model));
+}
+
+void file_watcher_reloads_immediately() {
+    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() /
+        ("3dshit-watcher-" + std::to_string(nonce) + ".3dshit");
+    const std::filesystem::path replacement = path.string() + ".replacement";
+
+    {
+        std::ofstream output(path);
+        output << "cube add\n";
+    }
+    FileWatcher watcher(path);
+    const auto initial = watcher.poll();
+    assert(initial && initial->contents == "cube add\n");
+    assert(!watcher.poll());
+
+    {
+        std::ofstream output(path);
+        output << "sphere add\n";
+    }
+    const auto changed = watcher.poll();
+    assert(changed && changed->contents == "sphere add\n");
+
+    {
+        std::ofstream output(replacement);
+        output << "cone add\n";
+    }
+    std::filesystem::rename(replacement, path);
+    const auto replaced = watcher.poll();
+    assert(replaced && replaced->contents == "cone add\n");
+
+    std::filesystem::remove(path);
+}
+
+void complex_examples_evaluate() {
+    const auto check = [](const std::filesystem::path& path, std::size_t expected_parts) {
+        std::ifstream input(path);
+        assert(input);
+        const std::string source{std::istreambuf_iterator<char>(input),
+                                 std::istreambuf_iterator<char>()};
+        ModelDocument model;
+        const EvaluationResult result = evaluate(source, model);
+        if (!result.ok()) {
+            for (const Diagnostic& diagnostic : result.diagnostics) {
+                std::cerr << path << ':' << diagnostic.line << ':' << diagnostic.column
+                          << ": " << diagnostic.message << '\n';
+            }
+        }
+        assert(result.ok());
+        assert(model.size() == expected_parts);
+    };
+
+    check("examples/castle.3dshit", 27);
+    check("examples/starfighter.3dshit", 23);
+}
+
+} // namespace
+
+int main() {
+    catalog_exposes_each_builtin_once();
+    evaluates_every_primitive_and_properties();
+    evaluation_is_fresh_and_atomic();
+    accepts_explicit_transaction_markers();
+    reports_parse_and_stack_errors();
+    enforces_limits_and_validation();
+    file_watcher_reloads_immediately();
+    complex_examples_evaluate();
+    std::cout << "interpreter tests passed\n";
+}
