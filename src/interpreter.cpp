@@ -263,9 +263,52 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         return false;
     };
 
+    // The declaration is optional for compatibility with pre-versioning files.
+    // When present, `3dshit N` must precede all executable tokens and definitions.
+    // The directive is reserved everywhere, so a misplaced occurrence is
+    // rejected even when it appears in a definition or a zero-iteration block.
+    std::size_t source_begin = 0;
+    if (!token_list->empty() && token_list->front().kind == TokenKind::Word &&
+        token_list->front().text == "3dshit") {
+        const Token& directive = token_list->front();
+        if (token_list->size() < 2) {
+            fail(directive, "'3dshit' expects a non-negative integer language version");
+            return result;
+        }
+        const Token& version = (*token_list)[1];
+        if (version.kind != TokenKind::Number ||
+            std::trunc(version.number) != version.number || version.number < 0.0) {
+            fail(version, "'3dshit' expects a non-negative integer language version");
+            return result;
+        }
+        if (version.number != static_cast<double>(current_language_version)) {
+            fail(version, "unsupported 3dshit language version " + version.text +
+                              "; supported version is " +
+                              std::to_string(current_language_version));
+            return result;
+        }
+        result.language_version = static_cast<std::size_t>(version.number);
+        source_begin = 2;
+    }
+
+    for (std::size_t i = source_begin; i < token_list->size(); ++i) {
+        const Token& token = (*token_list)[i];
+        if (token.kind == TokenKind::Word && token.text == "3dshit") {
+            const bool reserved_name = i > source_begin &&
+                (*token_list)[i - 1].kind == TokenKind::Word &&
+                ((*token_list)[i - 1].text == ":" ||
+                 (*token_list)[i - 1].text == "constant");
+            fail(token, reserved_name
+                ? "'3dshit' is reserved for the language version directive"
+                : "language version declaration must be first");
+            return result;
+        }
+    }
+    if (!result.language_version) result.language_version = current_language_version;
+
     std::unordered_map<std::string, std::vector<Token>> definitions;
     std::vector<Token> program;
-    for (std::size_t i = 0; i < token_list->size(); ++i) {
+    for (std::size_t i = source_begin; i < token_list->size(); ++i) {
         const Token& token = (*token_list)[i];
         if (token.kind == TokenKind::Word && token.text == ":") {
             if (i + 1 >= token_list->size() || (*token_list)[i + 1].kind != TokenKind::Word ||
@@ -274,6 +317,10 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 return result;
             }
             const Token& name = (*token_list)[++i];
+            if (name.text == "3dshit") {
+                fail(name, "'3dshit' is reserved for the language version directive");
+                return result;
+            }
             if (builtin_words().find(name.text)) {
                 fail(name, "cannot redefine built-in word '" + name.text + "'");
                 return result;
@@ -591,6 +638,10 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                         return fail(token, "'constant' expects a following word name");
                     }
                     const Token& name = tokens[++token_index];
+                    if (name.text == "3dshit") {
+                        return fail(name,
+                            "'3dshit' is reserved for the language version directive");
+                    }
                     if (builtin_words().find(name.text) || definitions.contains(name.text) ||
                         constants.contains(name.text)) {
                         return fail(name, "cannot define constant '" + name.text + "'");

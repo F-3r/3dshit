@@ -29,8 +29,36 @@ the complete evaluated model, and structured diagnostics:
 ./build/mac/3dshit inspect examples/introspection.3dshit --json
 ```
 
-The top-level object has `schemaVersion`, `ok`, `output`, `model`, and
+The top-level object has `schemaVersion`, `languageVersion`, `ok`, `output`, `model`, and
 `diagnostics` fields. `model` is `null` after a failed atomic evaluation.
+`languageVersion` is `null` only when tokenization or language selection fails;
+once a compatible version is selected, later evaluation failures retain it.
+
+## Language version
+
+New scripts should declare the language version as their first two tokens (comments
+and whitespace may precede it):
+
+```forth
+3dshit 1
+cube add
+```
+
+Version 1 declarations are accepted. Numeric spellings `1`, `1.0`, `+1`, and
+`01` intentionally select the same integer version. Negative, fractional, zero,
+unsupported, overflowing, and word-valued versions are rejected. An unsupported,
+malformed, or misplaced declaration fails with a source-located diagnostic before
+the model is changed. The `3dshit` word is reserved: it cannot name a definition or
+constant, and it is rejected inside definitions and repetition blocks even when
+those bodies would never execute.
+
+Declarations remain optional so existing unversioned scripts continue to run as
+version 1. Blank space and `\`, `#`, or `//` line comments may precede an explicit
+declaration. `inspect` prints the selected language version, and `inspect --json`
+reports it separately from the JSON `schemaVersion`.
+
+`examples/versioned-signal.3dshit` is a visibly rendered, explicitly versioned
+example.
 
 The initial language supports `cube`, `wedge`, `cylinder`, `cone`, `sphere`, and `plane`, followed by postfix modifiers and `add`:
 

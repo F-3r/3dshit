@@ -83,6 +83,81 @@ void evaluation_is_fresh_and_atomic() {
     assert(model.parts()[0].primitive == Primitive::Plane);
 }
 
+void versions_the_language_explicitly_and_compatibly() {
+    ModelDocument model;
+    struct Accepted { const char* source; Primitive primitive; };
+    const Accepted accepted[] = {
+        {"\\ leading comment\n# another comment\n// and another\n3dshit 1\ncube add",
+         Primitive::Cube},
+        {"3dshit 1.0\nwedge add", Primitive::Wedge},
+        {"3dshit +1\ncone add", Primitive::Cone},
+        {"3dshit 01\nplane add", Primitive::Plane},
+        // Legacy files intentionally run as version 1 while declarations remain optional.
+        {"sphere add", Primitive::Sphere},
+    };
+    for (const Accepted& test : accepted) {
+        const auto result = evaluate(test.source, model);
+        assert(result.ok());
+        assert(result.language_version == 1);
+        assert(model.size() == 1);
+        assert(model.parts()[0].primitive == test.primitive);
+    }
+
+    struct Rejected {
+        const char* source;
+        std::size_t line;
+        std::size_t column;
+        const char* message;
+        bool version_selected;
+    };
+    const Rejected rejected[] = {
+        {"3dshit", 1, 1,
+         "'3dshit' expects a non-negative integer language version", false},
+        {"3dshit -1", 1, 8,
+         "'3dshit' expects a non-negative integer language version", false},
+        {"3dshit 1.5", 1, 8,
+         "'3dshit' expects a non-negative integer language version", false},
+        {"3dshit 0", 1, 8,
+         "unsupported 3dshit language version 0; supported version is 1", false},
+        {"3dshit 2", 1, 8,
+         "unsupported 3dshit language version 2; supported version is 1", false},
+        {"3dshit latest", 1, 8,
+         "'3dshit' expects a non-negative integer language version", false},
+        {"3dshit 1foo", 1, 8,
+         "'3dshit' expects a non-negative integer language version", false},
+        {"3dshit 1e999", 1, 8, "number is out of range", false},
+        {"cube add\n3dshit 1", 2, 1,
+         "language version declaration must be first", false},
+        {": hidden 3dshit 1 ;\nsphere add", 1, 10,
+         "language version declaration must be first", false},
+        {": 3dshit cube ;", 1, 3,
+         "'3dshit' is reserved for the language version directive", false},
+        {"1 constant 3dshit\ncube add", 1, 12,
+         "'3dshit' is reserved for the language version directive", false},
+        {"0 times\n 3dshit 1\nend\ncube add", 2, 2,
+         "language version declaration must be first", false},
+        {"3dshit 1\n0 times 3dshit 1 end", 2, 9,
+         "language version declaration must be first", true},
+    };
+    for (const Rejected& test : rejected) {
+        assert(evaluate("sphere add", model));
+        const auto result = evaluate(test.source, model);
+        assert(!result);
+        assert(result.diagnostics.size() == 1);
+        assert(result.diagnostics[0].line == test.line);
+        assert(result.diagnostics[0].column == test.column);
+        assert(result.diagnostics[0].message == test.message);
+        assert(result.language_version.has_value() == test.version_selected);
+        if (test.version_selected) assert(result.language_version == 1);
+        assert(model.size() == 1);
+        assert(model.parts()[0].primitive == Primitive::Sphere);
+    }
+
+    const auto later_error = evaluate("3dshit 1\nunknown", model);
+    assert(!later_error);
+    assert(later_error.language_version == 1);
+}
+
 void accepts_explicit_transaction_markers() {
     ModelDocument model;
     assert(evaluate("begin cube add commit", model));
@@ -495,6 +570,7 @@ void complex_examples_evaluate() {
     check("examples/repetition-staircase.3dshit", 13);
     check("examples/starfighter.3dshit", 23);
     check("examples/spiral-tower.3dshit", 18);
+    check("examples/versioned-signal.3dshit", 8);
 
     const ModelDocument robot = load("examples/grouped-robot.3dshit");
     assert(robot.size() == 6);
@@ -547,6 +623,7 @@ int main() {
     catalog_exposes_each_builtin_once();
     evaluates_every_primitive_and_properties();
     evaluation_is_fresh_and_atomic();
+    versions_the_language_explicitly_and_compatibly();
     accepts_explicit_transaction_markers();
     duplicates_unfinished_parts_independently();
     evaluates_reusable_definitions();

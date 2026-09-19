@@ -12,3 +12,28 @@ container and Xvfb workflow documented in `AGENTS.md`.
   the current ARM64 Linux container with
   `./build/linux/3dshit inspect examples/grouped-robot.3dshit --json`. It records
   the six named parts and their nested `groupPath` values with no diagnostics.
+- `versioned-signal.png`: the eight-part explicitly versioned signal rendered at
+  1280x720 under Xvfb in the hardened ARM64 Linux container.
+- `versioned-signal.inspect.json`: the corresponding in-container CLI inspection;
+  it records JSON `schemaVersion: 1`, selected `languageVersion: 1`, eight parts,
+  and no diagnostics.
+
+The versioned-signal artifacts were produced from image
+`3dshit-test:local` (manifest
+`sha256:4a7a50699e43b770282004356458861856205ebae2e19657ba88cd15f39b5ba1`)
+with the hardened options in `AGENTS.md` and these in-container commands:
+
+```sh
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+  ./build/linux/3dshit render examples/versioned-signal.3dshit \
+  --output docs/verification/versioned-signal.png
+./build/linux/3dshit inspect examples/versioned-signal.3dshit --json \
+  > docs/verification/versioned-signal.inspect.json
+```
+
+SHA-256 digests:
+
+```text
+802ad1036fa8157ce3a8ea5381b066a16846c0ab912e04e15e4e0af47f6e69e8  versioned-signal.png
+949eb256a0aae0cf917389820c15bccfadf53f559c920d4ee3dc6a9554f1a12c  versioned-signal.inspect.json
+```

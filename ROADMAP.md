@@ -71,7 +71,7 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 - [x] Add immutable per-evaluation constants.
 - [ ] Add additional basic control flow.
 - [x] Add `words`, `describe`, and `validate` introspection words.
-- [ ] Version the language and reject incompatible scripts clearly.
+- [x] Version the language and reject incompatible scripts clearly.
 
 ### Example
 

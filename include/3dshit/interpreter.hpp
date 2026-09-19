@@ -3,11 +3,14 @@
 #include "3dshit/model.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace threedshit {
+
+inline constexpr std::size_t current_language_version = 1;
 
 struct Diagnostic {
     std::size_t line{1};
@@ -16,6 +19,9 @@ struct Diagnostic {
 };
 
 struct EvaluationResult {
+    // Set after language selection succeeds. It is null when tokenization or a
+    // language declaration fails before a compatible version can be selected.
+    std::optional<std::size_t> language_version;
     std::vector<Diagnostic> diagnostics;
     std::vector<std::string> output;
 

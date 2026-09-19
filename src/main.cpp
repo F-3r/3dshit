@@ -52,7 +52,10 @@ void write_json_result(const threedshit::EvaluationResult& result,
     std::cout.imbue(std::locale::classic());
     std::cout << std::setprecision(std::numeric_limits<float>::max_digits10)
               << "{\"schemaVersion\":1,\"ok\":" << (result.ok() ? "true" : "false")
-              << ",\"output\":[";
+              << ",\"languageVersion\":";
+    if (result.language_version) std::cout << *result.language_version;
+    else std::cout << "null";
+    std::cout << ",\"output\":[";
     for (std::size_t index = 0; index < result.output.size(); ++index) {
         if (index != 0) std::cout << ',';
         write_json_string(std::cout, result.output[index]);
@@ -131,7 +134,8 @@ int inspect(const char* path, bool json) {
     }
 
     for (const std::string& line : result.output) std::cout << line << '\n';
-    std::cout << "model: " << model.size()
+    std::cout << "language: " << *result.language_version << '\n'
+              << "model: " << model.size()
               << (model.size() == 1 ? " part\n" : " parts\n");
     return 0;
 }
