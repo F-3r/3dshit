@@ -50,6 +50,7 @@ enum class BuiltinWordId {
     Words,
     Describe,
     Validate,
+    Constant,
 };
 
 struct BuiltinWord {
@@ -72,7 +73,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 26> words_{{
+    const std::array<BuiltinWord, 27> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -99,6 +100,7 @@ private:
         {"words", "( -- )", "List all words available in this evaluation.", BuiltinWordId::Words},
         {"describe", "( string -- )", "Describe a built-in or user-defined word.", BuiltinWordId::Describe},
         {"validate", "( -- )", "Validate the model built so far.", BuiltinWordId::Validate},
+        {"constant", "( value -- )", "Bind a number or string to the following word name.", BuiltinWordId::Constant},
     }};
 };
 
@@ -305,6 +307,8 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     }
 
     ModelDocument candidate;
+    using ConstantValue = std::variant<double, std::string>;
+    std::unordered_map<std::string, ConstantValue> constants;
     std::vector<std::pair<std::size_t, std::size_t>> part_locations;
     std::vector<Value> stack;
     auto require_part = [&](const Token& token) -> Part* {
@@ -351,6 +355,13 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 }
                 if (!execute(definition->second, 0, definition->second.size(),
                              call_depth + 1)) return false;
+            } else if (const auto constant = constants.find(token.text);
+                       constant != constants.end()) {
+                if (std::holds_alternative<double>(constant->second)) {
+                    stack.emplace_back(std::get<double>(constant->second));
+                } else {
+                    stack.emplace_back(std::get<std::string>(constant->second));
+                }
             } else {
                 const BuiltinWord* word = builtin_words().find(token.text);
                 if (!word) return fail(token, "unknown word '" + token.text + "'");
@@ -510,6 +521,17 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                         if (!listing.empty()) listing += ' ';
                         listing += name;
                     }
+                    std::vector<std::string_view> constant_names;
+                    constant_names.reserve(constants.size());
+                    for (const auto& [name, unused] : constants) {
+                        (void)unused;
+                        constant_names.push_back(name);
+                    }
+                    std::sort(constant_names.begin(), constant_names.end());
+                    for (const std::string_view name : constant_names) {
+                        if (!listing.empty()) listing += ' ';
+                        listing += name;
+                    }
                     result.output.push_back(std::move(listing));
                     break;
                 }
@@ -525,6 +547,12 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                             std::string(described->description));
                     } else if (definitions.contains(name)) {
                         result.output.push_back(name + " ( user-defined )");
+                    } else if (const auto constant = constants.find(name);
+                               constant != constants.end()) {
+                        result.output.push_back(name +
+                            (std::holds_alternative<double>(constant->second)
+                                ? " ( -- number ) Numeric constant."
+                                : " ( -- string ) String constant."));
                     } else {
                         return fail(token, "unknown word '" + name + "'");
                     }
@@ -545,6 +573,30 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                             ": " + diagnostic.message});
                     }
                     return false;
+                }
+                case BuiltinWordId::Constant: {
+                    if (stack.empty() ||
+                        (!std::holds_alternative<double>(stack.back()) &&
+                         !std::holds_alternative<std::string>(stack.back()))) {
+                        return fail(token, "'constant' expects a number or string value");
+                    }
+                    if (token_index + 1 >= end_index ||
+                        tokens[token_index + 1].kind != TokenKind::Word) {
+                        return fail(token, "'constant' expects a following word name");
+                    }
+                    const Token& name = tokens[++token_index];
+                    if (builtin_words().find(name.text) || definitions.contains(name.text) ||
+                        constants.contains(name.text)) {
+                        return fail(name, "cannot define constant '" + name.text + "'");
+                    }
+                    if (std::holds_alternative<double>(stack.back())) {
+                        constants.emplace(name.text, std::get<double>(stack.back()));
+                    } else {
+                        constants.emplace(name.text,
+                                          std::move(std::get<std::string>(stack.back())));
+                    }
+                    stack.pop_back();
+                    break;
                 }
                 }
             }

@@ -263,7 +263,7 @@ validate
     assert(model.size() == 1);
     assert(result.output.size() == 4);
     assert(result.output[0].starts_with("cube wedge cylinder cone sphere plane "));
-    assert(result.output[0].ends_with("validate a-shape z-shape"));
+    assert(result.output[0].ends_with("validate constant a-shape z-shape"));
     assert(result.output[1] == "cube ( -- part ) Create a cube.");
     assert(result.output[2] == "a-shape ( user-defined )");
     assert(result.output[3] == "valid model: 1 part");
@@ -284,6 +284,51 @@ validate
     assert(invalid.diagnostics[0].message ==
            "invalid part 1: color components must be finite and in [0, 1]");
     assert(model.size() == 1);
+}
+
+void evaluates_scoped_constants() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+2 constant spacing
+"#22c55e" constant paint
+3 times
+  cube i spacing * 0 0 position paint color add
+end
+"spacing" describe
+words
+)", model);
+    assert(result.ok());
+    assert(model.size() == 3);
+    assert(model.parts()[2].transform.position.x == 4.0F);
+    assert(close(model.parts()[0].color.g, 197.0F / 255.0F));
+    assert(result.output.size() == 2);
+    assert(result.output[0] == "spacing ( -- number ) Numeric constant.");
+    assert(result.output[1].ends_with("paint spacing"));
+
+    // Constants do not leak into later complete-file evaluations.
+    const auto scoped = evaluate("spacing", model);
+    assert(!scoped);
+    assert(scoped.diagnostics[0].message == "unknown word 'spacing'");
+    assert(model.size() == 3);
+}
+
+void rejects_invalid_constants_atomically() {
+    ModelDocument model;
+    assert(evaluate("cube add", model));
+
+    const auto check = [&](std::string_view source, std::string_view message) {
+        const auto result = evaluate(source, model);
+        assert(!result);
+        assert(result.diagnostics.size() == 1);
+        assert(result.diagnostics[0].message == message);
+        assert(model.size() == 1);
+    };
+    check("constant value", "'constant' expects a number or string value");
+    check("cube constant shape", "'constant' expects a number or string value");
+    check("1 constant", "'constant' expects a following word name");
+    check("1 constant cube", "cannot define constant 'cube'");
+    check(": size 2 ; 1 constant size", "cannot define constant 'size'");
+    check("1 constant size 2 constant size", "cannot define constant 'size'");
 }
 
 void reports_parse_and_stack_errors() {
@@ -405,6 +450,8 @@ int main() {
     rejects_invalid_or_unbounded_repetition_atomically();
     rejects_invalid_or_unbounded_definitions();
     supports_deterministic_introspection();
+    evaluates_scoped_constants();
+    rejects_invalid_constants_atomically();
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();
     file_watcher_reloads_immediately();

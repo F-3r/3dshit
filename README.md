@@ -67,6 +67,7 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `words` | `( -- )` | Emit the built-in words in registry order, followed by user-defined words in lexical order. |
 | `describe` | `( string -- )` | Emit the stack effect and description of a built-in, or identify a user-defined word. |
 | `validate` | `( -- )` | Validate parts added so far and emit a deterministic summary. |
+| `constant` | `( value -- )` | Bind a number or string to the following word name for this evaluation. |
 
 Transform order is translation, pivot translation, Z/Y/X rotation, scale, then inverse pivot translation. A zero pivot preserves the original behavior. For example, `cube 0 -0.5 0 pivot 0 0 45 rotation add` rotates a unit cube around the center of its bottom face.
 
@@ -93,6 +94,16 @@ the value stack. For example, `words`, `"cube" describe`, and `validate` can be
 used inside an evaluation without changing the resulting model. `describe` rejects
 unknown names, and `validate` fails the complete evaluation if the candidate model
 is invalid.
+
+Define immutable numeric or string values with conventional Forth syntax. Constants
+are scoped to one complete-file evaluation and cannot replace built-ins, user words,
+or earlier constants:
+
+```forth
+0.6 constant spacing
+"#38bdf8" constant paint
+cube spacing 0 0 position paint color add
+```
 
 `examples/spiral-tower.3dshit` demonstrates repeated construction with `dup`: one unfinished cube remains on the stack as a template while independently transformed copies are added as successive tower levels.
 
