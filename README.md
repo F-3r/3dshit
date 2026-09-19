@@ -199,6 +199,14 @@ readable names, so changing a single constant reshapes or recolors the model.
 `examples/conditional-parade.3dshit` uses nested conditionals inside repetition
 to select a sphere leader, cone guide, and cube column from the loop index.
 
+`examples/complex-repeat.3dshit` is a bounded renderer stress fixture: it
+evaluates 256 grouped cubes plus a rotated ground plane and cylinder, cone, and
+sphere markers. The viewport uploads each cached raylib primitive mesh once per
+session and reuses that geometry with per-part transforms, pivots, scales, and
+colors; the custom wedge still uses the immediate drawing path. The
+ARM64/Xvfb container test checks the 260-part inspection and exact five-upload,
+five-unload cache log alongside its PNG.
+
 Group related parts with `"name" group ... end-group`. Groups may nest up to the
 configured group-depth limit. Each part records the active outer-to-inner group
 path when `add` commits it; grouping does not change transforms or rendering.
@@ -227,9 +235,10 @@ agent integrations that need cancellation can use the three-argument
 
 Run the focused suite with `make test-adversarial`. It has a portable
 five-second process timeout on macOS and Linux and reads the representative
-fixtures under `tests/fixtures/adversarial/`. The valid
-`examples/adversarial-showcase.3dshit` fixture exercises the same bounded
-control flow and is suitable for a headless renderer capture.
+fixtures under `tests/fixtures/adversarial/`; this target itself runs the core
+test only. The valid `examples/adversarial-showcase.3dshit` fixture exercises
+the same bounded control flow and is rendered by the ARM64/Xvfb container
+workflow.
 
 Run `make test-fuzz` for the deterministic bounded property harness. It uses
 the fixed seed `0x3d5eed5eed5eed5e`, generates 2,048 sources of at most 1,024
@@ -340,6 +349,7 @@ for the complete hardened container command.
 - `make linux` builds `build/linux/3dshit` with Clang and X11/OpenGL libraries.
 - `make test-core` builds and runs the platform-independent C++ core tests natively on macOS or Linux, without linking raylib.
 - `make test-fuzz` runs the fixed-seed bounded tokenizer/interpreter property harness with a five-second timeout.
+- `make test-adversarial` checks bounded adversarial scripts; the container test renders the showcase and repeated-primitive fixtures under Xvfb.
 - `make test-headless` builds and renders the example under Xvfb on Linux.
 - `make test-deterministic-capture` verifies the capture fixture and PNG structure; run it in the pinned ARM64 Linux container.
 - `make clean` removes `build/` and `test-results/`.

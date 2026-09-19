@@ -156,7 +156,7 @@ commit
 - [x] Fuzz the tokenizer and interpreter with bounded inputs.
 - [x] Test malformed and adversarial scripts.
 - [x] Add resource limits and clean cancellation for agent-generated programs.
-- [ ] Test complex models and optimize repeated primitives.
+- [x] Test complex models and optimize repeated primitives.
 - [ ] Add macOS and Linux release packaging.
 - [ ] Document licenses, vendored code, and reproducible build steps.
 - [ ] Publish the language reference and command-line contract.

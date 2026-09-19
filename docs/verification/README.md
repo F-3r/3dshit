@@ -39,6 +39,13 @@ container and Xvfb workflow documented in `AGENTS.md`.
 - `fuzz-seed.inspect.json`: the corresponding in-container CLI inspection; it
   records the fixed camera, twelve parts in the `seed-platform` group, and no
   diagnostics.
+- `complex-repeat.png`: the 260-part fixed-orthographic repeated-primitive stress
+  fixture rendered from `examples/complex-repeat.3dshit` under ARM64 Linux/Xvfb.
+- `complex-repeat.inspect.json`: the corresponding inspection; it records 256
+  cubes in the `repeat-run` group plus the rotated ground and cylinder, cone,
+  and sphere markers with no diagnostics.
+- `complex-repeat.log`: the capture log proving that each of the five reusable
+  primitive meshes was uploaded and unloaded exactly once for the capture.
 - `live-reload-signal.mp4`: four seconds of the real persistent viewport. The
   watched source is atomically edited during capture; the high blue signal
   becomes a lower magenta signal while the same live process remains open.
@@ -95,13 +102,13 @@ directory. The exact image manifest and artifact hashes are recorded below.
 Final deterministic-capture provenance:
 
 ```text
-image: sha256:f7460374501928f3c7d1831c3761247c41369891ab1166587fe287af1f9813e2
-deterministic-capture.png: 2c118a0f1d02628dc32efb1fb891d9409a747f79c88b3177a401e7d9e285df90
+image: sha256:13f31a4c37fa1f7ef8c5a40e998b97d4bc5d4a6de4ef90bb1af9b1a894ebb131
+deterministic-capture.png: 8d245c58598d15e4bbbb57916c056d57de5c470933bd4a85b48272b27dba5288
 deterministic-capture.inspect.json: e29d34dbd78862105fd8f240afe29cd46a2e1e97febcdbcf9b4a35b9344a5829
-deterministic-capture.log: a1ff905334e6008da8c1204c6535832f98c3d74973c935571a32ec20b22fad64
-deterministic-capture.sha256: 39b78c6d4efee7174535d061d47e5dd69a82232b5ab6d552c7c3f79dca08ccc5
-run-1 PNG: 2c118a0f1d02628dc32efb1fb891d9409a747f79c88b3177a401e7d9e285df90
-run-2 PNG: 2c118a0f1d02628dc32efb1fb891d9409a747f79c88b3177a401e7d9e285df90
+deterministic-capture.log: 47d1220570ee6524c2f3a2a6b397c5b7dd978780979daa2ebfee7eba6ddf3067
+deterministic-capture.sha256: 3d9b0d045f3128a68c4625849974a8e12fd350a4f128f7f7cde49caf3ba71e31
+run-1 PNG: 8d245c58598d15e4bbbb57916c056d57de5c470933bd4a85b48272b27dba5288
+run-2 PNG: 8d245c58598d15e4bbbb57916c056d57de5c470933bd4a85b48272b27dba5288
 ```
 
 The PNG-options evidence was produced from the same image with the hardened
@@ -125,7 +132,7 @@ SHA-256 digests:
 
 The versioned-signal artifacts were produced from image
 `3dshit-test:local` (manifest
-`sha256:4a7a50699e43b770282004356458861856205ebae2e19657ba88cd15f39b5ba1`)
+`sha256:13f31a4c37fa1f7ef8c5a40e998b97d4bc5d4a6de4ef90bb1af9b1a894ebb131`)
 with the hardened options in `AGENTS.md` and these in-container commands:
 
 ```sh
@@ -139,20 +146,20 @@ xvfb-run -a -s "-screen 0 1440x1000x24" \
 SHA-256 digests:
 
 ```text
-802ad1036fa8157ce3a8ea5381b066a16846c0ab912e04e15e4e0af47f6e69e8  versioned-signal.png
-949eb256a0aae0cf917389820c15bccfadf53f559c920d4ee3dc6a9554f1a12c  versioned-signal.inspect.json
+93de43bd0b641f655c88fd7e4a98a665cd3c65e21c1862412dd7fec2b4ccfa2e  versioned-signal.png
+3628f9dcc67796cb7fd4f79deec62dc4f9966daae88ef9d8dee777d3d78bc07c  versioned-signal.inspect.json
 ```
 
 The conditional-parade artifacts were produced from image
 `3dshit-test:local` (manifest
-`sha256:6a2440bad8091562973f468cf524fbd6e575d1afb9cf293bc228935d0a778d7d`)
+`sha256:13f31a4c37fa1f7ef8c5a40e998b97d4bc5d4a6de4ef90bb1af9b1a894ebb131`)
 with the hardened options in `AGENTS.md` and these in-container commands. The
 outputs were copied unchanged from the bind-mounted `test-results/` directory
 into this directory and verified byte-for-byte.
 
 The adversarial-showcase artifacts were produced from the rebuilt image
 `3dshit-test:local` (manifest
-`sha256:d5970dc3a9d80fea40b8d3978f8cf1ff016911a424e8d78446f51a623f87cf52`)
+`sha256:13f31a4c37fa1f7ef8c5a40e998b97d4bc5d4a6de4ef90bb1af9b1a894ebb131`)
 with the hardened options in `AGENTS.md` and these in-container commands:
 
 ```sh
@@ -172,7 +179,7 @@ SHA-256 digests:
 
 The fuzz-seed artifacts were produced from the rebuilt image
 `3dshit-test:local` (manifest
-`sha256:c1f8e608cce820760de13d3417116f20e79885e1ae0f158b5b7dc1adc22478c5`)
+`sha256:13f31a4c37fa1f7ef8c5a40e998b97d4bc5d4a6de4ef90bb1af9b1a894ebb131`)
 with the hardened options in `AGENTS.md` and these in-container commands:
 
 ```sh
@@ -187,8 +194,33 @@ The capture was checked for a successful fixed-orthographic evaluation, twelve
 parts in `seed-platform`, and an empty diagnostics array. SHA-256 digests:
 
 ```text
-6c0959800c55eec587d0e7b0ab95aca5f8043c2aa1e760e57f63590e92dcccb2  fuzz-seed.png
+51daa5bf9430cdd0ea791a6f58a1cbea276ea98d2a72ca765d2173d27c8b8b00  fuzz-seed.png
 5c9cd423601e716276e2ac38d07e9ed7dacfbc6f62a8d21f3f639e70c28eb182  fuzz-seed.inspect.json
+```
+
+The repeated-primitive artifacts were produced from the rebuilt image
+`3dshit-test:local` (manifest
+`sha256:13f31a4c37fa1f7ef8c5a40e998b97d4bc5d4a6de4ef90bb1af9b1a894ebb131`)
+with the hardened options in `AGENTS.md`:
+
+```sh
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+  ./build/linux/3dshit render examples/complex-repeat.3dshit \
+  --output test-results/complex-repeat.png \
+  > test-results/complex-repeat.log 2>&1
+./build/linux/3dshit inspect examples/complex-repeat.3dshit --json \
+  > test-results/complex-repeat.inspect.json
+```
+
+The inspection records 260 parts and an empty diagnostics array. The renderer
+log contains five `primitive mesh upload` and five `primitive mesh unload`
+entries, plus `RENDER: primitive mesh cache ready (5 reusable meshes)`; the
+custom wedge remains intentionally on the immediate path. SHA-256 digests:
+
+```text
+828cc58df586bb99dcff1c81cc19059c891786025b0499e507fd0872f6e5a478  complex-repeat.png
+e1e50ee1cdc7374bdcf2c7131ffe1e35f7c2399452d6ab48fe4e4b2b1db1a27e  complex-repeat.inspect.json
+d1b53c0ca21b9d15e70e3bb730d885e7b539ad1160e1b2c44808b8764d888b19  complex-repeat.log
 ```
 
 ```sh
@@ -202,12 +234,12 @@ xvfb-run -a -s "-screen 0 1440x1000x24" \
 SHA-256 digests:
 
 ```text
-45d6b23398aa1ef2dc7d2c2bde4e8eafec3ec828c84597096b489bb511823251  conditional-parade.png
-c9a6151a3ac61ea09e74bb7b9beb84e04c9c8721f167aa79dacabff8cd2cecdd  conditional-parade.inspect.json
+c69792442d29011f1b73ef1835005366ecf719b94fd30dff60cab9ae762220f3  conditional-parade.png
+3814234c2a374f3792d8170c99fef7b051dfd4871a3ffc6dc72439eec3a0e33d  conditional-parade.inspect.json
 ```
 
 The live-reload artifacts were produced from image `3dshit-test:local`
-(manifest `sha256:786e980780b155487339fcf8fac3c3299bcbd1aef440d22ae5354ce041668bba`)
+(manifest `sha256:13f31a4c37fa1f7ef8c5a40e998b97d4bc5d4a6de4ef90bb1af9b1a894ebb131`)
 with the hardened container options in `AGENTS.md`. The single reproducible
 command inside that container was:
 
@@ -245,7 +277,7 @@ orthographic projection, projection defaults, the orthographic zoom clamp from
 captures exercise the renderer itself.
 
 The artifacts were produced from `3dshit-test:local` (manifest
-`sha256:7b11086276b3cc8deed2366869cfc5d1ac8caec3250d5b5ed84814d6f2ce32ef`).
+`sha256:13f31a4c37fa1f7ef8c5a40e998b97d4bc5d4a6de4ef90bb1af9b1a894ebb131`).
 The image was rebuilt from the current source and tested with:
 
 ```sh
@@ -287,7 +319,7 @@ The generated files were copied unchanged into this directory. SHA-256
 digests:
 
 ```text
-1b9e5e4ef3f155bc2c200dd5a84033db2fdf2a9691ca81888819a4f9ae66976c  fixed-orthographic-blocks.png
-dca33e02e77cd661f55771080d8c788eabb34f03d4175cccfa5cf81535e9f2a8  fixed-perspective-blocks.png
-e3bbfe702233010dd5b7aeb9ae553b5646a589de309289f9e25869eb50d4af64  fixed-orthographic-blocks.inspect.json
+f2366804306a43b41176c7696a626d0a25270764811af84e4faad33ce5b9334c  fixed-orthographic-blocks.png
+cafbac71a620d2aef981ff35ce3b819f53b5cd6a53ad84ba539274bd9b6e7b6c  fixed-perspective-blocks.png
+bfe6d29925170b500a866070cb3de0ce7314366ecc081c8c7ebf705257d79889  fixed-orthographic-blocks.inspect.json
 ```

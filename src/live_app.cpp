@@ -5,9 +5,11 @@
 #include "3dshit/viewport_camera.hpp"
 
 #include "raylib.h"
+#include "raymath.h"
 #include "rlgl.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cmath>
 #include <cstdio>
@@ -64,6 +66,152 @@ Vec3 rotate_normal(Vec3 normal, const Vec3& rotation) {
     return ray_color(lit);
 }
 
+// The immediate-mode raylib helpers rebuild the same unit primitive vertices
+// for every part on every frame. Keep one uploaded mesh for each primitive
+// whose geometry is already provided by raylib, then reuse it with a per-part
+// transform and color. Wedges remain on the immediate path because their
+// small custom mesh is defined locally below. This cache owns only renderer
+// resources; ModelDocument remains raylib-independent.
+class PrimitiveMeshCache {
+public:
+    PrimitiveMeshCache() = default;
+    PrimitiveMeshCache(const PrimitiveMeshCache&) = delete;
+    PrimitiveMeshCache& operator=(const PrimitiveMeshCache&) = delete;
+
+    ~PrimitiveMeshCache() { unload(); }
+
+    bool initialize() {
+        if (initialized_) return true;
+
+        const auto store = [this](Primitive primitive, Mesh mesh) {
+            const std::size_t index = primitive_index(primitive);
+            meshes_[index] = mesh;
+            // GenMesh* transfers a result to this cache even when GPU upload
+            // is incomplete. Keep ownership independent from usability so a
+            // partial initialization can release every returned mesh.
+            owned_[index] = true;
+            usable_[index] = mesh_is_usable(mesh);
+            TraceLog(LOG_INFO, "RENDER: primitive mesh upload (%s)",
+                     primitive_label(primitive));
+        };
+
+        store(Primitive::Cube, GenMeshCube(1.0F, 1.0F, 1.0F));
+        store(Primitive::Cylinder, GenMeshCylinder(0.5F, 1.0F, 20));
+        store(Primitive::Cone, GenMeshCone(0.5F, 1.0F, 20));
+        store(Primitive::Sphere, GenMeshSphere(0.5F, 16, 16));
+        store(Primitive::Plane, GenMeshCube(1.0F, 0.02F, 1.0F));
+
+        for (const Primitive primitive : {Primitive::Cube, Primitive::Cylinder,
+                                          Primitive::Cone, Primitive::Sphere,
+                                          Primitive::Plane}) {
+            const std::size_t index = primitive_index(primitive);
+            if (usable_[index]) continue;
+            TraceLog(LOG_WARNING, "RENDER: primitive mesh unavailable (%s)",
+                     primitive_label(primitive));
+        }
+
+        material_ = LoadMaterialDefault();
+        material_loaded_ = material_.maps != nullptr && material_.shader.id != 0;
+        material_owned_ = true;
+        initialized_ = true;
+        std::size_t loaded_count = 0;
+        for (const bool usable : usable_) loaded_count += usable ? 1U : 0U;
+        TraceLog(loaded_count == 5U && material_loaded_ ? LOG_INFO : LOG_WARNING,
+                 "RENDER: primitive mesh cache ready (%zu reusable meshes)",
+                 loaded_count);
+        if (loaded_count != 5U || !material_loaded_) {
+            unload();
+            return false;
+        }
+        return true;
+    }
+
+    void unload() {
+        for (std::size_t index = 0; index < meshes_.size(); ++index) {
+            if (owned_[index]) {
+                TraceLog(LOG_INFO, "RENDER: primitive mesh unload (%zu)", index);
+                UnloadMesh(meshes_[index]);
+            }
+            owned_[index] = false;
+            usable_[index] = false;
+        }
+        if (material_owned_) UnloadMaterial(material_);
+        material_owned_ = false;
+        material_loaded_ = false;
+        initialized_ = false;
+    }
+
+    [[nodiscard]] const Mesh* mesh_for(Primitive primitive) const noexcept {
+        if (!material_loaded_ || !is_valid_primitive(primitive)) return nullptr;
+        const std::size_t index = primitive_index(primitive);
+        return usable_[index] ? &meshes_[index] : nullptr;
+    }
+
+    [[nodiscard]] Material material_for(::Color color) const noexcept {
+        Material material = material_;
+        if (material.maps != nullptr) material.maps[MATERIAL_MAP_DIFFUSE].color = color;
+        return material;
+    }
+
+private:
+    static constexpr std::size_t primitive_count = 6;
+
+    static constexpr bool is_valid_primitive(Primitive primitive) noexcept {
+        return static_cast<std::size_t>(primitive) < primitive_count;
+    }
+
+    static constexpr std::size_t primitive_index(Primitive primitive) noexcept {
+        return static_cast<std::size_t>(primitive);
+    }
+
+    static bool mesh_is_usable(const Mesh& mesh) noexcept {
+        // A VAO is optional in raylib. The VBO fallback is usable when the
+        // position buffer exists, so do not reject valid vaoId == 0 meshes.
+        return mesh.vertexCount > 0 && mesh.vboId != nullptr &&
+               (mesh.vaoId > 0 || mesh.vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION] > 0);
+    }
+
+    static const char* primitive_label(Primitive primitive) noexcept {
+        switch (primitive) {
+        case Primitive::Cube: return "cube";
+        case Primitive::Cylinder: return "cylinder";
+        case Primitive::Cone: return "cone";
+        case Primitive::Sphere: return "sphere";
+        case Primitive::Plane: return "plane";
+        case Primitive::Wedge: break;
+        }
+        return "unknown";
+    }
+
+    std::array<Mesh, primitive_count> meshes_{};
+    std::array<bool, primitive_count> owned_{};
+    std::array<bool, primitive_count> usable_{};
+    Material material_{};
+    bool initialized_{false};
+    bool material_owned_{false};
+    bool material_loaded_{false};
+};
+
+Matrix part_transform(const Transform& transform) {
+    constexpr float degrees_to_radians = 3.14159265358979323846F / 180.0F;
+    Matrix result = MatrixIdentity();
+    const auto append = [&result](Matrix next) {
+        // rlTranslatef/rlRotatef/rlScalef pre-multiply the current matrix.
+        // Preserve that order for DrawMesh, whose transform is supplied as a
+        // complete model matrix rather than built on rlgl's matrix stack.
+        result = MatrixMultiply(next, result);
+    };
+    append(MatrixTranslate(transform.position.x, transform.position.y,
+                           transform.position.z));
+    append(MatrixTranslate(transform.pivot.x, transform.pivot.y, transform.pivot.z));
+    append(MatrixRotateZ(transform.rotation.z * degrees_to_radians));
+    append(MatrixRotateY(transform.rotation.y * degrees_to_radians));
+    append(MatrixRotateX(transform.rotation.x * degrees_to_radians));
+    append(MatrixScale(transform.scale.x, transform.scale.y, transform.scale.z));
+    append(MatrixTranslate(-transform.pivot.x, -transform.pivot.y, -transform.pivot.z));
+    return result;
+}
+
 void draw_wedge(::Color color) {
     // Unit triangular prism: a useful low-poly wedge without owning a GPU mesh.
     const ::Vector3 a{-0.5F, -0.5F, -0.5F}, b{0.5F, -0.5F, -0.5F};
@@ -76,9 +224,14 @@ void draw_wedge(::Color color) {
     DrawTriangle3D(c, f, e, color); DrawTriangle3D(c, e, b, color);
 }
 
-void draw_part(const Part& part, const ViewportLighting& lighting) {
+void draw_part(const Part& part, const ViewportLighting& lighting,
+               const PrimitiveMeshCache& mesh_cache) {
     const Transform& t = part.transform;
     const ::Color color = shaded_color(part, lighting);
+    if (const Mesh* mesh = mesh_cache.mesh_for(part.primitive)) {
+        DrawMesh(*mesh, mesh_cache.material_for(color), part_transform(t));
+        return;
+    }
     rlPushMatrix();
     rlTranslatef(t.position.x, t.position.y, t.position.z);
     rlTranslatef(t.pivot.x, t.pivot.y, t.pivot.z);
@@ -157,7 +310,8 @@ Camera3D fixed_camera(ViewportCameraMode mode) {
 
 void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
                             bool orbiting, const ViewportLighting& lighting,
-                            const std::string& error, bool transparent) {
+                            const std::string& error, bool transparent,
+                            const PrimitiveMeshCache& mesh_cache) {
     ClearBackground(transparent ? ::Color{0, 0, 0, 0} : ::Color{24, 27, 32, 255});
     BeginMode3D(camera);
     if (!transparent) {
@@ -172,7 +326,7 @@ void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
         DrawLine3D(sun_origin, sun_tip, ::Color{255, 220, 90, 220});
         DrawSphere(sun_tip, 0.12F, ::Color{255, 220, 90, 255});
     }
-    for (const Part& part : model.parts()) draw_part(part, lighting);
+    for (const Part& part : model.parts()) draw_part(part, lighting, mesh_cache);
     EndMode3D();
     if (!transparent) {
         DrawText(orbiting ? "drag: orbit   wheel: zoom" : "fixed camera", 12, 10, 16,
@@ -183,9 +337,10 @@ void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
 
 void draw_viewport_frame(const ModelDocument& model, const Camera3D& camera,
                          bool orbiting, const ViewportLighting& lighting,
-                         const std::string& error, bool transparent) {
+                         const std::string& error, bool transparent,
+                         const PrimitiveMeshCache& mesh_cache) {
     BeginDrawing();
-    draw_viewport_contents(model, camera, orbiting, lighting, error, transparent);
+    draw_viewport_contents(model, camera, orbiting, lighting, error, transparent, mesh_cache);
     EndDrawing();
 }
 
@@ -238,17 +393,21 @@ int run_capture(const LiveAppOptions& options) {
         std::fprintf(stderr, "CAPTURE: window initialization failed\n");
         return 1;
     }
+    PrimitiveMeshCache mesh_cache;
+    (void)mesh_cache.initialize();
     const Camera3D camera = fixed_camera(*result.camera_mode);
     const ViewportLighting lighting = *result.lighting;
     RenderTexture2D target = LoadRenderTexture(options.width, options.height);
     if (!IsRenderTextureValid(target)) {
         std::fprintf(stderr, "CAPTURE: render target initialization failed\n");
+        mesh_cache.unload();
         CloseWindow();
         return 1;
     }
     for (int frame = 1; frame <= 2; ++frame) {
         BeginTextureMode(target);
-        draw_viewport_contents(model, camera, false, lighting, {}, options.transparent);
+        draw_viewport_contents(model, camera, false, lighting, {}, options.transparent,
+                               mesh_cache);
         EndTextureMode();
         std::fprintf(stderr, "CAPTURE: deterministic frame %d/2\n", frame);
     }
@@ -272,6 +431,7 @@ int run_capture(const LiveAppOptions& options) {
     const bool exported = loaded && ExportImage(image, options.screenshot_path->string().c_str());
     if (image.data != nullptr) UnloadImage(image);
     UnloadRenderTexture(target);
+    mesh_cache.unload();
     CloseWindow();
     if (!exported) {
         std::fprintf(stderr, "CAPTURE: export failed: %s\n",
@@ -299,6 +459,8 @@ int run_live_app(const LiveAppOptions& options) {
 
     InitWindow(options.width, options.height, "3dshit live");
     SetTargetFPS(60);
+    PrimitiveMeshCache mesh_cache;
+    (void)mesh_cache.initialize();
 
     Camera3D camera{};
     camera.target = {0.0F, 0.75F, 0.0F};
@@ -366,9 +528,11 @@ int run_live_app(const LiveAppOptions& options) {
 
         const bool orbiting = viewport_camera_is_orbiting(camera_mode);
         if (orbiting) update_orbit(camera, yaw, pitch, distance);
-        draw_viewport_frame(model, camera, orbiting, lighting, error, options.transparent);
+        draw_viewport_frame(model, camera, orbiting, lighting, error, options.transparent,
+                            mesh_cache);
     }
 
+    mesh_cache.unload();
     CloseWindow();
     return valid ? 0 : 1;
 }

@@ -39,6 +39,17 @@ INFO: RLGL: Default OpenGL state initialized successfully
 INFO: TEXTURE: [ID 2] Texture loaded successfully (128x128 | GRAY_ALPHA | 1 mipmaps)
 INFO: FONT: Default font loaded successfully (224 glyphs)
 INFO: SYSTEM: Working Directory: /workspace
+INFO: VAO: [ID 2] Mesh uploaded successfully to VRAM (GPU)
+INFO: RENDER: primitive mesh upload (cube)
+INFO: VAO: [ID 3] Mesh uploaded successfully to VRAM (GPU)
+INFO: RENDER: primitive mesh upload (cylinder)
+INFO: VAO: [ID 4] Mesh uploaded successfully to VRAM (GPU)
+INFO: RENDER: primitive mesh upload (cone)
+INFO: VAO: [ID 5] Mesh uploaded successfully to VRAM (GPU)
+INFO: RENDER: primitive mesh upload (sphere)
+INFO: VAO: [ID 6] Mesh uploaded successfully to VRAM (GPU)
+INFO: RENDER: primitive mesh upload (plane)
+INFO: RENDER: primitive mesh cache ready (5 reusable meshes)
 INFO: TEXTURE: [ID 3] Texture loaded successfully (1280x720 | R8G8B8A8 | 1 mipmaps)
 INFO: TEXTURE: [ID 1] Depth renderbuffer loaded successfully (32 bits)
 INFO: FBO: [ID 1] Framebuffer object created successfully
@@ -48,6 +59,16 @@ INFO: TEXTURE: [ID 3] Pixel data retrieved successfully
 INFO: FILEIO: [test-results/deterministic-capture.png] File saved successfully
 INFO: FILEIO: [test-results/deterministic-capture.png] Image exported successfully
 INFO: FBO: [ID 1] Unloaded framebuffer from VRAM (GPU)
+INFO: RENDER: primitive mesh unload (0)
+INFO: VAO: [ID 2] Unloaded vertex array data from VRAM (GPU)
+INFO: RENDER: primitive mesh unload (2)
+INFO: VAO: [ID 3] Unloaded vertex array data from VRAM (GPU)
+INFO: RENDER: primitive mesh unload (3)
+INFO: VAO: [ID 4] Unloaded vertex array data from VRAM (GPU)
+INFO: RENDER: primitive mesh unload (4)
+INFO: VAO: [ID 5] Unloaded vertex array data from VRAM (GPU)
+INFO: RENDER: primitive mesh unload (5)
+INFO: VAO: [ID 6] Unloaded vertex array data from VRAM (GPU)
 INFO: TEXTURE: [ID 2] Unloaded texture data from VRAM (GPU)
 INFO: SHADER: [ID 3] Default shader unloaded successfully
 INFO: TEXTURE: [ID 1] Default texture unloaded successfully

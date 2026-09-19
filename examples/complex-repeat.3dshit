@@ -1,0 +1,102 @@
+\ Bounded stress fixture: a long repeated run of cached cube geometry.
+256 constant repeat-count
+64 constant row-count
+0.18 constant repeat-spacing
+"#38bdf8" constant repeat-color-a
+"#818cf8" constant repeat-color-b
+"#22d3ee" constant repeat-color-c
+"#a78bfa" constant repeat-color-d
+
+begin
+camera-fixed-orthographic
+0.5 1 0.25 light-direction
+0.72 light-intensity
+
+plane
+  "ground" name
+  0 -0.16 0 position
+  0 11 0 rotation
+  0.12 0 0 pivot
+  9 0.2 4 scale
+  "#172033" color
+add
+
+"repeat-run" group
+row-count times
+  cube
+    i repeat-spacing * 5.67 -
+    0.22
+    -2.0
+    position
+    4 i 5 * 0 rotation
+    0.04 0.01 -0.02 pivot
+    0.13 0.13 0.13 scale
+    repeat-color-a color
+  add
+end
+row-count times
+  cube
+    i repeat-spacing * 5.67 -
+    0.58
+    -0.65
+    position
+    8 i 4 * 0 rotation
+    0.04 0.01 -0.02 pivot
+    0.13 0.13 0.13 scale
+    repeat-color-b color
+  add
+end
+row-count times
+  cube
+    i repeat-spacing * 5.67 -
+    0.94
+    0.70
+    position
+    16 i 3 * 0 rotation
+    0.04 0.01 -0.02 pivot
+    0.13 0.13 0.13 scale
+    repeat-color-c color
+  add
+end
+row-count times
+  cube
+    i repeat-spacing * 5.67 -
+    1.30
+    2.05
+    position
+    24 i 2 * 0 rotation
+    0.04 0.01 -0.02 pivot
+    0.13 0.13 0.13 scale
+    repeat-color-d color
+  add
+end
+end-group
+
+cylinder
+  "start-marker" name
+  -6.7 0.72 -0.95 position
+  12 0 28 rotation
+  0.08 -0.06 0.03 pivot
+  0.42 0.72 0.42 scale
+  "#fbbf24" color
+add
+
+cone
+  "guide-marker" name
+  0.0 1.05 2.3 position
+  0 24 -18 rotation
+  -0.06 0.04 0.08 pivot
+  0.48 0.86 0.48 scale
+  "#34d399" color
+add
+
+sphere
+  "end-marker" name
+  6.7 2.15 5.0 position
+  18 -22 12 rotation
+  0.05 0.06 -0.04 pivot
+  0.48 0.48 0.48 scale
+  "#fb7185" color
+add
+
+commit

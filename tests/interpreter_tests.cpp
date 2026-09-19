@@ -822,6 +822,40 @@ void complex_examples_evaluate() {
     check("examples/spiral-tower.3dshit", 18);
     check("examples/versioned-signal.3dshit", 8);
     check("examples/live-reload-signal.3dshit", 3);
+    const ModelDocument complex_repeat = load("examples/complex-repeat.3dshit");
+    assert(complex_repeat.size() == 260);
+    assert(complex_repeat.parts().front().primitive == Primitive::Plane);
+    assert(complex_repeat.parts().front().name == "ground");
+    assert(complex_repeat.parts()[1].primitive == Primitive::Cube);
+    assert(complex_repeat.parts()[1].group_path ==
+           std::vector<std::string>{"repeat-run"});
+    assert(complex_repeat.parts()[256].primitive == Primitive::Cube);
+    assert(complex_repeat.parts()[257].primitive == Primitive::Cylinder);
+    assert(complex_repeat.parts()[257].name == "start-marker");
+    assert(complex_repeat.parts()[258].primitive == Primitive::Cone);
+    assert(complex_repeat.parts()[258].name == "guide-marker");
+    assert(complex_repeat.parts().back().primitive == Primitive::Sphere);
+    assert(complex_repeat.parts().back().name == "end-marker");
+    assert(complex_repeat.parts().front().transform.rotation.y == 11.0F);
+    assert(complex_repeat.parts().front().transform.pivot.x == 0.12F);
+    assert(complex_repeat.parts()[1].transform.rotation.x == 4.0F);
+    assert(complex_repeat.parts()[1].transform.pivot == (Vec3{0.04F, 0.01F, -0.02F}));
+    assert(complex_repeat.parts()[1].color != complex_repeat.parts()[65].color);
+    assert(complex_repeat.parts()[65].color != complex_repeat.parts()[129].color);
+    assert(complex_repeat.parts()[129].color != complex_repeat.parts()[193].color);
+    assert(complex_repeat.parts()[257].transform.rotation != Vec3{});
+    assert(complex_repeat.parts()[258].transform.rotation != Vec3{});
+    assert(complex_repeat.parts()[259].transform.rotation != Vec3{});
+    for (const Part& part : complex_repeat.parts()) {
+        assert((part.transform.scale != Vec3{1.0F, 1.0F, 1.0F}));
+        assert(part.color.a > 0.0F);
+    }
+    for (std::size_t index = 1; index <= 256; ++index) {
+        assert(complex_repeat.parts()[index].id == index + 1);
+        assert(complex_repeat.parts()[index].primitive == Primitive::Cube);
+        assert(complex_repeat.parts()[index].group_path ==
+               std::vector<std::string>{"repeat-run"});
+    }
     EvaluationResult camera_result;
     const ModelDocument camera_study =
         load("examples/fixed-orthographic-blocks.3dshit", &camera_result);
