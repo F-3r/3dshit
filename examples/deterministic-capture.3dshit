@@ -1,0 +1,11 @@
+\ Deterministic capture fixture: fixed camera, opaque colors, static geometry.
+camera-fixed-perspective
+
+plane "ground" name 0 -0.56 0 position 7 0.1 5 scale "#111827" color add
+
+cube "center" name 0 0 0 position 1.2 1.2 1.2 scale "#f59e0b" color add
+
+wedge "left" name -2 0 0 position 0 35 0 rotation 1.4 1.4 1.4 scale "#38bdf8" color add
+wedge "right" name 2 0 0 position 0 -35 0 rotation 1.4 1.4 1.4 scale "#f43f5e" color add
+
+sphere "top" name 0 2 0 position 1.1 1.1 1.1 scale "#a3e635" color add

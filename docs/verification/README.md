@@ -30,6 +30,55 @@ container and Xvfb workflow documented in `AGENTS.md`.
   `live-reload-signal-final.3dshit`.
 - `live-reload-signal.log`: runtime evidence that generations 1 and 2 were both
   queued and committed by the same live session.
+- `deterministic-capture.png`: the five-part fixed-camera capture produced twice
+  with byte-identical results and an opaque RGBA channel.
+- `deterministic-capture.inspect.json`: semantic evidence for the fixed camera,
+  five named parts, their transforms/colors, and empty diagnostics.
+- `deterministic-capture.log`: the second capture's graphics/software-renderer
+  report and exact ordered two-frame/export trace.
+- `deterministic-capture.sha256`: hashes for the PNG, inspection, and both
+  independently rendered PNG runs.
+
+## Deterministic one-shot capture
+
+These artifacts are generated only inside the pinned ARM64 Linux image. The
+verifier forces `LIBGL_ALWAYS_SOFTWARE=1`, requires the reported renderer to be
+llvmpipe/softpipe, and runs Xvfb at 1440x1000x24. It proves two-run byte
+identity, successful overwrite, exact frame order, pre-graphics source
+failures, a nonzero export failure, and this PNG contract: 1280x720, 8-bit RGBA
+(color type 6), alpha uniformly 255 after decoding, only `IHDR`/`IDAT`/`IEND`
+chunks, and therefore no `tIME` metadata. Byte identity outside this pinned
+software stack is not guaranteed.
+
+The image is rebuilt and the artifacts are produced with the hardened workflow:
+
+```sh
+docker buildx build --platform linux/arm64 --network=none \
+  -t 3dshit-test:local --load .
+docker image inspect 3dshit-test:local --format '{{.Id}}'
+mkdir -p test-results && chmod ugo+rwx test-results
+docker run --rm --platform linux/arm64 --network=none --cap-drop=ALL \
+  --security-opt=no-new-privileges --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+  --mount type=bind,src="$(pwd)/test-results",dst=/workspace/test-results \
+  3dshit-test:local \
+  ./scripts/verify-deterministic-capture.sh ./build/linux/3dshit test-results
+```
+
+The generated files are copied unchanged from `test-results/` into this
+directory. The exact image manifest and artifact hashes are recorded below.
+
+Final deterministic-capture provenance:
+
+```text
+image: sha256:3a359b4fe141a74601a00a3b5e0e3797cd12e95e635ec9a594d41d7dd00bbe49
+deterministic-capture.png: 153ca2a82ee38385493d76e5cd2b9e756af356000f6b581e6dee3cbcf4b52b70
+deterministic-capture.inspect.json: c800fb6ae23b59a3cacd9eefa6a391d8145a5fa782cac81fafec1f38b67e5225
+deterministic-capture.log: b0e63775cc084395cfd13eca27952a5b1a3a58d201fcc33951e386f93abdd3fd
+deterministic-capture.sha256: 6dbed894ea8c221f682a68126071311aad434d71365e0df94d82a770abd0d750
+run-1 PNG: 153ca2a82ee38385493d76e5cd2b9e756af356000f6b581e6dee3cbcf4b52b70
+run-2 PNG: 153ca2a82ee38385493d76e5cd2b9e756af356000f6b581e6dee3cbcf4b52b70
+```
 
 The versioned-signal artifacts were produced from image
 `3dshit-test:local` (manifest

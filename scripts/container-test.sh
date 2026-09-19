@@ -28,4 +28,6 @@ test -s test-results/hello.png || {
     exit 1
 }
 
+./scripts/verify-deterministic-capture.sh ./build/linux/3dshit test-results
+
 echo "headless artifact: test-results/hello.png"

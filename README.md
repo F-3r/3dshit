@@ -245,6 +245,19 @@ docker run --rm \
 
 The smoke test runs core tests, renders `examples/hello.3dshit` under Xvfb, and writes `test-results/hello.png` on the host. The image's default command is `scripts/container-test.sh`.
 
+`render` reads and evaluates one immutable source snapshot before graphics are
+initialized, ignores live input and file changes, renders exactly two frames
+from a fixed pose, and exports the second frame. Output is PNG-only: the path
+must end in lowercase `.png`, its parent directory must already exist, and an
+existing file is overwritten. Read, evaluation, screen-capture, and export
+failures return nonzero.
+
+`make test-deterministic-capture` is intended for the pinned ARM64 Linux image,
+not as host-platform enforcement. There it forces Mesa software rendering under
+Xvfb and proves that two 1280x720 RGBA captures are byte-identical, opaque,
+timestamp-free, and safely overwrite an existing file. Byte identity outside
+that pinned container/driver stack is not guaranteed.
+
 The toolchain image also includes FFmpeg for short Xvfb recordings. After
 mounting a writable `test-results/` directory, run:
 
@@ -262,6 +275,7 @@ for the complete hardened container command.
 - `make linux` builds `build/linux/3dshit` with Clang and X11/OpenGL libraries.
 - `make test-core` builds and runs the platform-independent C++ core tests natively on macOS or Linux, without linking raylib.
 - `make test-headless` builds and renders the example under Xvfb on Linux.
+- `make test-deterministic-capture` verifies the capture fixture and PNG structure; run it in the pinned ARM64 Linux container.
 - `make clean` removes `build/` and `test-results/`.
 
 For a direct in-container invocation, `make test-headless` and `./scripts/container-test.sh` use the same Xvfb display geometry and artifact path.

@@ -42,7 +42,7 @@ else
 CORE_CXX ?= clang++
 endif
 
-.PHONY: mac linux test-core test-cli test-headless clean check-source check-raylib check-macos check-linux check-core-toolchain
+.PHONY: mac linux test-core test-cli test-headless test-deterministic-capture clean check-source check-raylib check-macos check-linux check-core-toolchain
 
 mac: check-macos check-source check-raylib $(MAC_BINARY)
 
@@ -63,6 +63,10 @@ test-headless: linux
 	@xvfb-run -a -s "-screen 0 1440x1000x24" \
 		$(LINUX_BINARY) render examples/hello.3dshit --output test-results/hello.png
 	@test -s test-results/hello.png || { echo "error: headless render did not create test-results/hello.png" >&2; exit 1; }
+
+test-deterministic-capture: linux
+	@command -v xvfb-run >/dev/null 2>&1 || { echo "error: xvfb-run is required; use the container workflow" >&2; exit 1; }
+	@sh scripts/verify-deterministic-capture.sh $(LINUX_BINARY) test-results
 
 check-source:
 	@test -n "$(APP_SOURCES)" || { echo "error: no C++ sources found under src/*.cpp" >&2; exit 1; }

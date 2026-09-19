@@ -11,6 +11,9 @@
 #include <cstdint>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <system_error>
 #include <string>
 #include <utility>
 
@@ -97,10 +100,115 @@ void draw_error_overlay(const std::string& error) {
     DrawText(shown.c_str(), 14, GetScreenHeight() - 29, 18, ::Color{245, 245, 245, 255});
 }
 
+Camera3D fixed_camera(ViewportCameraMode mode) {
+    Camera3D camera{};
+    camera.target = {0.0F, 0.75F, 0.0F};
+    camera.up = {0.0F, 1.0F, 0.0F};
+    constexpr float yaw = 0.75F;
+    constexpr float pitch = 0.45F;
+    constexpr float distance = 9.0F;
+    const float horizontal = distance * std::cos(pitch);
+    camera.position = {camera.target.x + horizontal * std::sin(yaw),
+                       camera.target.y + distance * std::sin(pitch),
+                       camera.target.z + horizontal * std::cos(yaw)};
+    camera.fovy = viewport_camera_default_fovy(mode);
+    camera.projection = viewport_camera_is_orthographic(mode)
+        ? CAMERA_ORTHOGRAPHIC
+        : CAMERA_PERSPECTIVE;
+    return camera;
+}
+
+void draw_viewport_frame(const ModelDocument& model, const Camera3D& camera,
+                         bool orbiting, const std::string& error) {
+    BeginDrawing();
+    ClearBackground(::Color{24, 27, 32, 255});
+    BeginMode3D(camera);
+    DrawGrid(20, 1.0F);
+    DrawLine3D({}, {2.0F, 0.0F, 0.0F}, ::Color{230, 41, 55, 255});
+    DrawLine3D({}, {0.0F, 2.0F, 0.0F}, ::Color{0, 228, 48, 255});
+    DrawLine3D({}, {0.0F, 0.0F, 2.0F}, ::Color{0, 121, 241, 255});
+    for (const Part& part : model.parts()) draw_part(part);
+    EndMode3D();
+    DrawText(orbiting ? "drag: orbit   wheel: zoom" : "fixed camera", 12, 10, 16,
+             ::Color{190, 196, 205, 255});
+    draw_error_overlay(error);
+    EndDrawing();
+}
+
+int run_capture(const LiveAppOptions& options) {
+    if (!options.screenshot_path || options.screenshot_path->extension() != ".png") {
+        std::fprintf(stderr, "CAPTURE: output must have a .png extension\n");
+        return 2;
+    }
+
+    const std::filesystem::path parent = options.screenshot_path->has_parent_path()
+        ? options.screenshot_path->parent_path()
+        : std::filesystem::path{"."};
+    std::error_code filesystem_error;
+    if (!std::filesystem::is_directory(parent, filesystem_error)) {
+        std::fprintf(stderr, "CAPTURE: output parent is not an existing directory: %s\n",
+                     parent.string().c_str());
+        return 1;
+    }
+
+    std::ifstream input(options.source_path, std::ios::binary);
+    if (!input) {
+        std::fprintf(stderr, "CAPTURE: cannot read source: %s\n",
+                     options.source_path.string().c_str());
+        return 1;
+    }
+    const std::string source{std::istreambuf_iterator<char>(input),
+                             std::istreambuf_iterator<char>()};
+    if (input.bad()) {
+        std::fprintf(stderr, "CAPTURE: source read failed: %s\n",
+                     options.source_path.string().c_str());
+        return 1;
+    }
+    std::fprintf(stderr, "CAPTURE: source read\n");
+
+    ModelDocument model;
+    const EvaluationResult result = evaluate(source, model);
+    if (!result) {
+        std::fprintf(stderr, "CAPTURE: source evaluation failed: %s\n",
+                     concise_diagnostic(result).c_str());
+        return 1;
+    }
+    std::fprintf(stderr, "CAPTURE: source evaluated (%zu parts)\n", model.size());
+
+    // Capture owns no watcher or worker and never polls window, keyboard, or mouse
+    // state. Its complete input is the single source snapshot above.
+    InitWindow(options.width, options.height, "3dshit render");
+    if (!IsWindowReady()) {
+        std::fprintf(stderr, "CAPTURE: window initialization failed\n");
+        return 1;
+    }
+    const Camera3D camera = fixed_camera(*result.camera_mode);
+    for (int frame = 1; frame <= 2; ++frame) {
+        draw_viewport_frame(model, camera, false, {});
+        std::fprintf(stderr, "CAPTURE: deterministic frame %d/2\n", frame);
+    }
+
+    Image image = LoadImageFromScreen();
+    const bool loaded = image.data != nullptr && image.width == options.width &&
+                        image.height == options.height;
+    const bool exported = loaded && ExportImage(image, options.screenshot_path->string().c_str());
+    if (image.data != nullptr) UnloadImage(image);
+    CloseWindow();
+    if (!exported) {
+        std::fprintf(stderr, "CAPTURE: export failed: %s\n",
+                     options.screenshot_path->string().c_str());
+        return 1;
+    }
+    std::fprintf(stderr, "CAPTURE: export succeeded: %s\n",
+                 options.screenshot_path->string().c_str());
+    return 0;
+}
+
 }  // namespace
 
 int run_live_app(const LiveAppOptions& options) {
     if (options.source_path.empty() || options.width <= 0 || options.height <= 0) return 2;
+    if (options.once) return run_capture(options);
 
     InitWindow(options.width, options.height, "3dshit live");
     SetTargetFPS(60);
@@ -117,11 +225,13 @@ int run_live_app(const LiveAppOptions& options) {
     ModelDocument model;
     EvaluationWorker evaluator;
     std::string error;
-    bool evaluated = false;
     bool valid = false;
     ViewportCameraMode camera_mode = ViewportCameraMode::OrbitPerspective;
+    camera.projection = viewport_camera_is_orthographic(camera_mode)
+        ? CAMERA_ORTHOGRAPHIC
+        : CAMERA_PERSPECTIVE;
+    camera.fovy = viewport_camera_default_fovy(camera_mode);
     std::string last_read_error;
-    int frames_after_evaluation = 0;
 
     while (!WindowShouldClose()) {
         std::string read_error;
@@ -131,7 +241,6 @@ int run_live_app(const LiveAppOptions& options) {
             TraceLog(LOG_INFO, "LIVE: generation %llu queued",
                      static_cast<unsigned long long>(generation));
         } else if (!read_error.empty()) {
-            evaluated = true;
             error = "read: " + read_error;
             if (read_error != last_read_error) {
                 const std::uint64_t generation = evaluator.invalidate();
@@ -142,7 +251,6 @@ int run_live_app(const LiveAppOptions& options) {
         }
 
         if (auto completion = evaluator.poll()) {
-            evaluated = true;
             if (completion->result.ok()) {
                 model.swap(completion->model); // Apply only between rendered frames.
                 const ViewportCameraMode next_mode = *completion->result.camera_mode;
@@ -167,31 +275,8 @@ int run_live_app(const LiveAppOptions& options) {
         }
 
         const bool orbiting = viewport_camera_is_orbiting(camera_mode);
-        if (!options.once && orbiting) update_orbit(camera, yaw, pitch, distance);
-        BeginDrawing();
-        ClearBackground(::Color{24, 27, 32, 255});
-        BeginMode3D(camera);
-        DrawGrid(20, 1.0F);
-        DrawLine3D({}, {2.0F, 0.0F, 0.0F}, ::Color{230, 41, 55, 255});
-        DrawLine3D({}, {0.0F, 2.0F, 0.0F}, ::Color{0, 228, 48, 255});
-        DrawLine3D({}, {0.0F, 0.0F, 2.0F}, ::Color{0, 121, 241, 255});
-        for (const Part& part : model.parts()) draw_part(part);
-        EndMode3D();
-        const char* controls = orbiting ? "drag: orbit   wheel: zoom" : "fixed camera";
-        DrawText(controls, 12, 10, 16, ::Color{190, 196, 205, 255});
-        draw_error_overlay(error);
-        EndDrawing();
-
-        if (options.once && evaluated) ++frames_after_evaluation;
-        // OpenGL's double-buffered back buffer can still be empty immediately
-        // after the first swap on macOS. Render one additional frame before
-        // reading pixels so one-shot captures contain the model.
-        if (options.once && frames_after_evaluation >= 2) {
-            if (options.screenshot_path) {
-                TakeScreenshot(options.screenshot_path->string().c_str());
-            }
-            break;
-        }
+        if (orbiting) update_orbit(camera, yaw, pitch, distance);
+        draw_viewport_frame(model, camera, orbiting, error);
     }
 
     CloseWindow();
