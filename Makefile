@@ -10,7 +10,7 @@ CORE_LIBRARY_SOURCES := $(filter-out src/main.cpp src/live_app.cpp,$(APP_SOURCES
 RAYLIB_SOURCES := rcore.c rshapes.c rtextures.c rtext.c rmodels.c raudio.c rglfw.c
 
 CPPFLAGS := -Iinclude -I$(RAYLIB_SRC)
-CXXFLAGS := -std=c++20 -Wall -Wextra -Wpedantic -MMD -MP
+CXXFLAGS := -std=c++20 -Wall -Wextra -Wpedantic -pthread -MMD -MP
 RAYLIB_CPPFLAGS := -I$(RAYLIB_SRC) -I$(RAYLIB_SRC)/external/glfw/include \
 	-DPLATFORM_DESKTOP_GLFW -DGRAPHICS_API_OPENGL_33 -D_GNU_SOURCE
 

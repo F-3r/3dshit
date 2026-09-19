@@ -10,7 +10,14 @@ Start a viewport with a `.3dshit` source file:
 ./build/mac/3dshit live examples/hello.3dshit
 ```
 
-Edit and save the file from any text editor or coding agent. Every observed content or replacement-save change is read and evaluated immediately, without a debounce timer. A successful complete-file evaluation atomically replaces the rendered model. Parse, evaluation, or validation failures appear in the viewport while the last valid model remains visible.
+Edit and save the file from any text editor or coding agent. Every observed content or replacement-save change is read and queued immediately, without a debounce timer. Interpretation runs on one background worker so rendering and input remain responsive. If several saves arrive while an evaluation is running, pending work is coalesced and stale completed generations are discarded. The render thread applies only the newest successful model between frames; parse, evaluation, or validation failures appear in the viewport while the last valid model remains visible.
+
+`examples/live-reload-signal.3dshit` is a compact live-reload demonstration.
+Change `signal-color` or `signal-height` while its viewport is open to see a new
+generation replace the model without interrupting camera input. A newly observed
+file-read failure also becomes a generation, so older queued work cannot replace
+the last valid model. Generation exhaustion is reported as a fatal internal
+ordering error rather than allowing the 64-bit counter to wrap.
 
 Inspect a source file without opening the viewport:
 

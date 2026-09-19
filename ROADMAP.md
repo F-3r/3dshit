@@ -96,7 +96,7 @@ commit
 - [x] Trigger reevaluation immediately for every observed file change, with no debounce delay.
 - [x] Read the current file contents and reevaluate the complete file after each change.
 - [x] Assign evaluations increasing generations.
-- [ ] Queue model-document updates safely between render frames.
+- [x] Queue model-document updates safely between render frames.
 - [x] Return structured JSON results and errors when requested.
 - [x] Treat each complete file evaluation as an atomic transaction.
 - [x] Replace the rendered model only after successful evaluation and validation.
@@ -120,7 +120,7 @@ commit
 
 - [x] Render the interpreted model continuously using raylib.
 - [x] Apply committed model changes on the next rendered frame.
-- [ ] Move interpretation off the render/input path so expensive evaluations cannot stall a frame.
+- [x] Move interpretation off the render/input path so expensive evaluations cannot stall a frame.
 - [x] Add an orbiting perspective camera controlled by the mouse.
 - [x] Render a ground grid and world axes.
 - [x] Preserve the preview camera across successful reloads.

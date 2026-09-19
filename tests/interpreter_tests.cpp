@@ -691,6 +691,7 @@ void complex_examples_evaluate() {
     check("examples/starfighter.3dshit", 23);
     check("examples/spiral-tower.3dshit", 18);
     check("examples/versioned-signal.3dshit", 8);
+    check("examples/live-reload-signal.3dshit", 3);
     const ModelDocument parade = load("examples/conditional-parade.3dshit");
     assert(parade.size() == 9);
     const Part& ground = parade.parts()[0];
@@ -771,6 +772,8 @@ void complex_examples_evaluate() {
 
 } // namespace
 
+void evaluation_worker_tests();
+
 int main() {
     catalog_exposes_each_builtin_once();
     evaluates_every_primitive_and_properties();
@@ -794,6 +797,7 @@ int main() {
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();
     file_watcher_reloads_immediately();
+    evaluation_worker_tests();
     complex_examples_evaluate();
     std::cout << "interpreter tests passed\n";
 }

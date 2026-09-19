@@ -1,7 +1,7 @@
 #include "3dshit/live_app.hpp"
 
 #include "3dshit/file_watcher.hpp"
-#include "3dshit/interpreter.hpp"
+#include "3dshit/evaluation_worker.hpp"
 
 #include "raylib.h"
 #include "rlgl.h"
@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 
 namespace threedshit {
 namespace {
@@ -108,35 +109,45 @@ int run_live_app(const LiveAppOptions& options) {
 
     FileWatcher watcher(options.source_path);
     ModelDocument model;
-    Interpreter interpreter;
+    EvaluationWorker evaluator;
     std::string error;
     bool evaluated = false;
     bool valid = false;
+    std::string last_read_error;
     int frames_after_evaluation = 0;
-    std::uint64_t generation = 0;
 
     while (!WindowShouldClose()) {
         std::string read_error;
         if (auto snapshot = watcher.poll(&read_error)) {
-            ++generation;
-            evaluated = true;
-            ModelDocument candidate;
-            EvaluationResult result = interpreter.evaluate(snapshot->contents, candidate);
-            if (result.ok()) {
-                model.swap(candidate); // Commit only a complete, valid generation.
-                error.clear();
-                valid = true;
-                TraceLog(LOG_INFO, "LIVE: generation %llu committed (%llu parts)",
-                         static_cast<unsigned long long>(generation),
-                         static_cast<unsigned long long>(model.size()));
-            } else {
-                error = concise_diagnostic(result);
-                TraceLog(LOG_WARNING, "LIVE: generation %llu rejected: %s",
-                         static_cast<unsigned long long>(generation), error.c_str());
-            }
+            last_read_error.clear();
+            const std::uint64_t generation = evaluator.submit(std::move(snapshot->contents));
+            TraceLog(LOG_INFO, "LIVE: generation %llu queued",
+                     static_cast<unsigned long long>(generation));
         } else if (!read_error.empty()) {
             evaluated = true;
             error = "read: " + read_error;
+            if (read_error != last_read_error) {
+                const std::uint64_t generation = evaluator.invalidate();
+                TraceLog(LOG_WARNING, "LIVE: generation %llu read failed: %s",
+                         static_cast<unsigned long long>(generation), read_error.c_str());
+                last_read_error = read_error;
+            }
+        }
+
+        if (auto completion = evaluator.poll()) {
+            evaluated = true;
+            if (completion->result.ok()) {
+                model.swap(completion->model); // Apply only between rendered frames.
+                error.clear();
+                valid = true;
+                TraceLog(LOG_INFO, "LIVE: generation %llu committed (%llu parts)",
+                         static_cast<unsigned long long>(completion->generation),
+                         static_cast<unsigned long long>(model.size()));
+            } else {
+                error = concise_diagnostic(completion->result);
+                TraceLog(LOG_WARNING, "LIVE: generation %llu rejected: %s",
+                         static_cast<unsigned long long>(completion->generation), error.c_str());
+            }
         }
 
         if (!options.once) update_orbit(camera, yaw, pitch, distance);

@@ -21,6 +21,15 @@ container and Xvfb workflow documented in `AGENTS.md`.
   sphere leader, cone guide, and cube column inside bounded repetition.
 - `conditional-parade.inspect.json`: the corresponding in-container CLI
   inspection; it records the nine expected parts and no diagnostics.
+- `live-reload-signal.mp4`: four seconds of the real persistent viewport. The
+  watched source is atomically edited during capture; the high blue signal
+  becomes a lower magenta signal while the same live process remains open.
+- `live-reload-signal-final.png` and
+  `live-reload-signal-final.inspect.json`: the final rendered frame and model
+  inspection from the exact edited source preserved as
+  `live-reload-signal-final.3dshit`.
+- `live-reload-signal.log`: runtime evidence that generations 1 and 2 were both
+  queued and committed by the same live session.
 
 The versioned-signal artifacts were produced from image
 `3dshit-test:local` (manifest
@@ -62,4 +71,28 @@ SHA-256 digests:
 ```text
 45d6b23398aa1ef2dc7d2c2bde4e8eafec3ec828c84597096b489bb511823251  conditional-parade.png
 c9a6151a3ac61ea09e74bb7b9beb84e04c9c8721f167aa79dacabff8cd2cecdd  conditional-parade.inspect.json
+```
+
+The live-reload artifacts were produced from image `3dshit-test:local`
+(manifest `sha256:786e980780b155487339fcf8fac3c3299bcbd1aef440d22ae5354ce041668bba`)
+with the hardened container options in `AGENTS.md`. The single reproducible
+command inside that container was:
+
+```sh
+./scripts/verify-live-reload.sh test-results
+```
+
+That script starts Xvfb and `3dshit live`, starts an H.264 capture, then replaces
+the watched temporary source during recording. It subsequently renders and
+inspects that exact final source. The bind-mounted outputs were copied unchanged
+into this directory and checked byte-for-byte.
+
+SHA-256 digests:
+
+```text
+3a82b0137f25a1cad45bda7fce513f51fc8adf8ffadffdb643c6242030879172  live-reload-signal.mp4
+b2f539c4f5209d3193db750dc8faece639d0a904617d5c81b57f86cf12e425d9  live-reload-signal-final.png
+f65a136b41d9c10191a2f5afb2b64dff3ee35d303479ad78a671bfa0661ec5b1  live-reload-signal-final.inspect.json
+e9cabab0eea9cd14c17e425ee9c0be29194e9645430aab7ac46ac9c6078119dc  live-reload-signal-final.3dshit
+499e23ff17efd324eba3825968d5ada8cf926619e8d2827ebc55d880f43c1a98  live-reload-signal.log
 ```

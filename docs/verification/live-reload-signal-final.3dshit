@@ -1,0 +1,9 @@
+3dshit 1
+
+\ Change either value and save while `3dshit live` is running.
+"#f43f8c" constant signal-color
+1.8 constant signal-height
+
+plane "ground" name 0 -0.05 0 position 7 1 5 scale "#263241" color add
+cylinder "mast" name 0 signal-height 2 / 0 position 0.28 signal-height 0.28 scale "#d7dee8" color add
+sphere "signal" name 0 signal-height 0 position 1.25 1.25 1.25 scale signal-color color add
