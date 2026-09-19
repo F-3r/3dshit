@@ -41,6 +41,8 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 
 Transform order is translation, pivot translation, Z/Y/X rotation, scale, then inverse pivot translation. A zero pivot preserves the original behavior. For example, `cube 0 -0.5 0 pivot 0 0 45 rotation add` rotates a unit cube around the center of its bottom face.
 
+`examples/spiral-tower.3dshit` demonstrates repeated construction with `dup`: one unfinished cube remains on the stack as a template while independently transformed copies are added as successive tower levels.
+
 ## Source and vendored dependency layout
 
 The build expects application sources in `src/*.cpp`, public headers in `include/`, and core test sources in `tests/core/*.cpp`. It expects a complete, pinned raylib source release at `vendor/raylib`; in particular, `vendor/raylib/src/raylib.h` and raylib's C source files must be present. Commit that directory to the repository together with the upstream version, license, source URL, and checksum. Normal `make` and container test runs neither download nor update raylib.

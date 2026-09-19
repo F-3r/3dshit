@@ -1,0 +1,26 @@
+begin
+
+\ Keep one module template on the stack. Each dup creates an independent
+\ block; add consumes the copy and leaves the template for the next level.
+cube "module-template" name 1.8 0.32 0.7 scale 0 -0.5 0 pivot "#38bdf8" color
+
+dup "level-01" name  0.00 0.32  0.00 position 0   0 0 rotation "#0ea5e9" color add
+dup "level-02" name  0.52 0.72  0.30 position 0  20 0 rotation "#14b8a6" color add
+dup "level-03" name  0.90 1.12  0.75 position 0  40 0 rotation "#22c55e" color add
+dup "level-04" name  1.05 1.52  1.28 position 0  60 0 rotation "#84cc16" color add
+dup "level-05" name  0.94 1.92  1.83 position 0  80 0 rotation "#eab308" color add
+dup "level-06" name  0.58 2.32  2.30 position 0 100 0 rotation "#f59e0b" color add
+dup "level-07" name  0.05 2.72  2.58 position 0 120 0 rotation "#f97316" color add
+dup "level-08" name -0.55 3.12  2.61 position 0 140 0 rotation "#ef4444" color add
+dup "level-09" name -1.10 3.52  2.37 position 0 160 0 rotation "#ec4899" color add
+dup "level-10" name -1.49 3.92  1.89 position 0 180 0 rotation "#d946ef" color add
+dup "level-11" name -1.65 4.32  1.27 position 0 200 0 rotation "#a855f7" color add
+dup "level-12" name -1.54 4.72  0.61 position 0 220 0 rotation "#8b5cf6" color add
+dup "level-13" name -1.18 5.12  0.04 position 0 240 0 rotation "#6366f1" color add
+dup "level-14" name -0.63 5.52 -0.32 position 0 260 0 rotation "#3b82f6" color add
+dup "level-15" name  0.00 5.92 -0.40 position 0 280 0 rotation "#06b6d4" color add
+dup "level-16" name  0.60 6.32 -0.18 position 0 300 0 rotation "#14b8a6" color add
+dup "level-17" name  1.06 6.72  0.31 position 0 320 0 rotation "#22c55e" color add
+    "level-18" name  1.28 7.12  0.96 position 0 340 0 rotation "#84cc16" color add
+
+commit

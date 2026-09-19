@@ -207,6 +207,7 @@ void complex_examples_evaluate() {
 
     check("examples/castle.3dshit", 27);
     check("examples/starfighter.3dshit", 23);
+    check("examples/spiral-tower.3dshit", 18);
 }
 
 } // namespace
