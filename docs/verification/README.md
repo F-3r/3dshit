@@ -50,6 +50,9 @@ container and Xvfb workflow documented in `AGENTS.md`.
   example rendered and inspected under ARM64 Linux/Xvfb. The inspection records
   four parts, the fixed-orthographic camera, normalized lighting, and no
   diagnostics.
+- `package-smoke.png` and `package-smoke.inspect.json`: the smoke example
+  rendered and inspected from the extracted Linux release archive under ARM64
+  Linux/Xvfb. The inspection records three parts and no diagnostics.
 - `live-reload-signal.mp4`: four seconds of the real persistent viewport. The
   watched source is atomically edited during capture; the high blue signal
   becomes a lower magenta signal while the same live process remains open.
@@ -153,6 +156,22 @@ directory into this directory. SHA-256 digests:
 ```text
 d62e28e202a25a97d58f29ce436ca0dd1be03289a2c52bed19fc988e4875fe27  reference-tour.png
 f6e7b8e3f7dd2702bbb8b0c9aa39a2ea1229262126018911187478cbba664279  reference-tour.inspect.json
+```
+
+The release-package smoke artifacts were produced by the rebuilt image
+`3dshit-test:local` (manifest
+`sha256:34eeb46bf61a57b99b035c859a3cb77230ec6abdbd418ad512f0e208bd91830e`)
+with the hardened container workflow. The image built the deterministic
+`dist/3dshit-linux.tar.gz`, verified its member allowlist and SHA256SUMS, then
+extracted it and ran `bin/3dshit` under Xvfb on `examples/package-smoke.3dshit`.
+The same run compared Linux package archives built with `TZ=UTC0` and
+`TZ=UTC+12` byte-for-byte.
+
+SHA-256 digests:
+
+```text
+690813a23ef50e5597e3f924d958f1ec6b48c4d660ad8ea64a19a4ef8c148d5c  package-smoke.png
+67ebddc7231651375fdebb19cecffb7ada9280a4ca7229308ba7c52d2bcfd815  package-smoke.inspect.json
 ```
 
 The versioned-signal artifacts were produced from image

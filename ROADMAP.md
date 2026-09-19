@@ -157,6 +157,6 @@ commit
 - [x] Test malformed and adversarial scripts.
 - [x] Add resource limits and clean cancellation for agent-generated programs.
 - [x] Test complex models and optimize repeated primitives.
-- [ ] Add macOS and Linux release packaging.
+- [x] Add macOS and Linux release packaging.
 - [ ] Document licenses, vendored code, and reproducible build steps.
 - [x] Publish the language reference and command-line contract.

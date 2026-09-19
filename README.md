@@ -272,6 +272,53 @@ make mac
 
 The target uses Apple Clang through `xcrun`, compiles as C++20, and links the Cocoa, CoreVideo, IOKit, GLUT, and OpenGL system frameworks. It does not require Homebrew.
 
+## Release packages
+
+The release targets package an already-built platform binary together with all
+canonical `.3dshit` examples, the language reference, the README,
+`DEPENDENCIES.md`, and the vendored raylib zlib/libpng license notice at
+`docs/licenses/raylib-LICENSE`. Archives contain no project license because this
+repository does not declare one:
+
+```sh
+make package-mac
+make package-linux
+```
+
+`package-mac` runs on macOS and packages `build/mac/3dshit` into
+`dist/3dshit-mac.tar.gz`; `package-linux` runs in the Linux build environment
+and packages `build/linux/3dshit` into `dist/3dshit-linux.tar.gz`. The script
+can also be called directly with the platform and output path:
+
+```sh
+scripts/package-release.sh mac dist/3dshit-mac.tar.gz
+scripts/package-release.sh linux dist/3dshit-linux.tar.gz
+```
+
+Both
+archives are deterministic for the same inputs and do not download anything.
+The Linux archive can be verified in the pinned ARM64 container; the verifier
+extracts it, renders the included smoke example under Xvfb, and checks the
+non-empty PNG and JSON inspection result:
+
+```sh
+./scripts/verify-release-package.sh dist/3dshit-linux.tar.gz
+```
+
+The verifier must run as Linux ARM64 with `xvfb-run` available. The hardened
+container workflow runs it from the built image with:
+
+```sh
+docker run --rm --platform linux/arm64 --network=none \
+  --cap-drop=ALL --security-opt=no-new-privileges --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+  --mount type=bind,src="$(pwd)/test-results",dst=/workspace/test-results \
+  3dshit-test:local sh -lc 'RELEASE_VERIFY_WORKDIR=test-results \
+    ./scripts/verify-release-package.sh \
+  dist/3dshit-linux.tar.gz
+  '
+```
+
 ## Linux ARM64 container
 
 The Dockerfile targets Linux ARM64 and contains Clang, Make, X11/Mesa development libraries, and Xvfb. Package installation happens only while creating the toolchain image; the project build itself uses the checked-in raylib tree. The final test stage runs as the unprivileged `runner` user (UID/GID 10001).
@@ -357,6 +404,7 @@ for the complete hardened container command.
 - `make test-adversarial` checks bounded adversarial scripts; the container test renders the showcase and repeated-primitive fixtures under Xvfb.
 - `make test-headless` builds and renders the example under Xvfb on Linux.
 - `make test-deterministic-capture` verifies the capture fixture and PNG structure; run it in the pinned ARM64 Linux container.
+- `make package-mac` and `make package-linux` create deterministic platform archives in `dist/`; `scripts/verify-release-package.sh` verifies the Linux archive under ARM64/Xvfb.
 - `make clean` removes `build/` and `test-results/`.
 
 For a direct in-container invocation, `make test-headless` and `./scripts/container-test.sh` use the same Xvfb display geometry and artifact path.

@@ -2,7 +2,7 @@
 FROM 3dshit-toolchain:local AS build
 WORKDIR /workspace
 COPY . .
-RUN make linux test-core test-adversarial test-fuzz test-cli
+RUN make linux test-core test-adversarial test-fuzz test-cli package-linux
 
 FROM 3dshit-toolchain:local AS test
 RUN groupadd --gid 10001 runner \

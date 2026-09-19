@@ -1,0 +1,6 @@
+3dshit 1
+camera-fixed-orthographic
+
+plane "ground" name 0 -0.6 0 position 5 0.1 4 scale "#172033" color add
+cube "package-smoke" name 0 0.5 0 position 1.5 1.5 1.5 scale "#38bdf8" color add
+sphere "marker" name 0 1.7 0 position 0.45 0.45 0.45 scale "#f59e0b" color add

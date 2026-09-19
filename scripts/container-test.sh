@@ -19,12 +19,36 @@ rm -f test-results/hello.png test-results/adversarial-showcase.png \
     test-results/adversarial-showcase.inspect.json test-results/fuzz-seed.png \
     test-results/fuzz-seed.inspect.json test-results/complex-repeat.png \
     test-results/complex-repeat.inspect.json test-results/complex-repeat.log \
-    test-results/reference-tour.png test-results/reference-tour.inspect.json
+    test-results/reference-tour.png test-results/reference-tour.inspect.json \
+    test-results/package-smoke.png test-results/package-smoke.inspect.json \
+    test-results/package-linux-tz-a.tar.gz test-results/package-linux-tz-b.tar.gz
 
 make test-core
 make test-adversarial
 make test-fuzz
 make test-cli
+# A POSIX TZ string keeps this check independent of the container's zoneinfo;
+# the package script must produce the same archive in two local timezones.
+TZ=UTC0 ./scripts/package-release.sh linux test-results/package-linux-tz-a.tar.gz
+TZ=UTC+12 ./scripts/package-release.sh linux test-results/package-linux-tz-b.tar.gz
+cmp -s test-results/package-linux-tz-a.tar.gz \
+    test-results/package-linux-tz-b.tar.gz || {
+    echo "error: Linux package differs across timezones" >&2
+    exit 1
+}
+RELEASE_VERIFY_WORKDIR=test-results \
+    ./scripts/verify-release-package.sh dist/3dshit-linux.tar.gz
+test -s test-results/package-smoke.png || {
+    echo "error: expected non-empty test-results/package-smoke.png" >&2
+    exit 1
+}
+test -s test-results/package-smoke.inspect.json || {
+    echo "error: expected non-empty package smoke inspection" >&2
+    exit 1
+}
+grep -F '"ok":true' test-results/package-smoke.inspect.json >/dev/null
+grep -F '"partCount":3' test-results/package-smoke.inspect.json >/dev/null
+grep -F '"diagnostics":[]' test-results/package-smoke.inspect.json >/dev/null
 xvfb-run -a -s "-screen 0 1440x1000x24" \
     ./build/linux/3dshit render examples/hello.3dshit \
     --output test-results/hello.png

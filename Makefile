@@ -32,6 +32,10 @@ LINUX_CXX ?= clang++
 LINUX_RAYLIB_CPPFLAGS := $(RAYLIB_CPPFLAGS) -D_GLFW_X11
 LINUX_LIBS := -lGL -lm -lpthread -ldl -lrt -lX11
 
+PACKAGE_DIR ?= dist
+MAC_PACKAGE := $(PACKAGE_DIR)/3dshit-mac.tar.gz
+LINUX_PACKAGE := $(PACKAGE_DIR)/3dshit-linux.tar.gz
+
 CORE_BUILD := $(BUILD_DIR)/core
 CORE_TEST_SOURCES := $(filter-out tests/adversarial_scripts_test.cpp tests/bounded_fuzz_test.cpp,$(CORE_TEST_SOURCES))
 CORE_TEST_OBJECTS := $(patsubst tests/%.cpp,$(CORE_BUILD)/tests/%.o,$(CORE_TEST_SOURCES))
@@ -47,11 +51,17 @@ else
 CORE_CXX ?= clang++
 endif
 
-.PHONY: mac linux test-core test-adversarial test-fuzz test-cli test-headless test-deterministic-capture clean check-source check-raylib check-macos check-linux check-core-toolchain
+.PHONY: mac linux package-mac package-linux test-core test-adversarial test-fuzz test-cli test-headless test-deterministic-capture clean check-source check-raylib check-macos check-linux check-core-toolchain
 
 mac: check-macos check-source check-raylib $(MAC_BINARY)
 
 linux: check-linux check-source check-raylib $(LINUX_BINARY)
+
+package-mac: mac
+	@scripts/package-release.sh mac $(MAC_PACKAGE)
+
+package-linux: linux
+	@scripts/package-release.sh linux $(LINUX_PACKAGE)
 
 test-core: check-core-toolchain
 	@test -n "$(CORE_TEST_SOURCES)" || { echo "error: no core tests found under tests/" >&2; exit 1; }
@@ -153,7 +163,7 @@ $(FUZZ_TEST_BINARY): $(FUZZ_TEST_OBJECT) $(CORE_LIBRARY_OBJECTS)
 	$(CORE_CXX) $(CXXFLAGS) $^ -o $@
 
 clean:
-	rm -rf $(BUILD_DIR) test-results
+	rm -rf $(BUILD_DIR) dist test-results
 
 -include $(MAC_APP_OBJECTS:.o=.d) $(MAC_RAYLIB_OBJECTS:.o=.d)
 -include $(LINUX_APP_OBJECTS:.o=.d) $(LINUX_RAYLIB_OBJECTS:.o=.d)
