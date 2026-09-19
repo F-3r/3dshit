@@ -1,5 +1,6 @@
 #include "3dshit/interpreter.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <charconv>
@@ -46,6 +47,9 @@ enum class BuiltinWordId {
     Times,
     LoopIndex,
     End,
+    Words,
+    Describe,
+    Validate,
 };
 
 struct BuiltinWord {
@@ -68,7 +72,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 23> words_{{
+    const std::array<BuiltinWord, 26> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -92,6 +96,9 @@ private:
         {"times", "( count -- )", "Repeat a block count times.", BuiltinWordId::Times},
         {"i", "( -- index )", "Push the current loop index.", BuiltinWordId::LoopIndex},
         {"end", "( -- )", "End a repetition block.", BuiltinWordId::End},
+        {"words", "( -- )", "List all words available in this evaluation.", BuiltinWordId::Words},
+        {"describe", "( string -- )", "Describe a built-in or user-defined word.", BuiltinWordId::Describe},
+        {"validate", "( -- )", "Validate the model built so far.", BuiltinWordId::Validate},
     }};
 };
 
@@ -486,6 +493,59 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     break;
                 case BuiltinWordId::End:
                     return fail(token, "unexpected 'end'");
+                case BuiltinWordId::Words: {
+                    std::string listing;
+                    for (const BuiltinWord& available : builtin_words().words()) {
+                        if (!listing.empty()) listing += ' ';
+                        listing += available.name;
+                    }
+                    std::vector<std::string_view> user_words;
+                    user_words.reserve(definitions.size());
+                    for (const auto& [name, unused] : definitions) {
+                        (void)unused;
+                        user_words.push_back(name);
+                    }
+                    std::sort(user_words.begin(), user_words.end());
+                    for (const std::string_view name : user_words) {
+                        if (!listing.empty()) listing += ' ';
+                        listing += name;
+                    }
+                    result.output.push_back(std::move(listing));
+                    break;
+                }
+                case BuiltinWordId::Describe: {
+                    if (stack.empty() || !std::holds_alternative<std::string>(stack.back())) {
+                        return fail(token, "'describe' expects a word name string");
+                    }
+                    std::string name = std::move(std::get<std::string>(stack.back()));
+                    stack.pop_back();
+                    if (const BuiltinWord* described = builtin_words().find(name)) {
+                        result.output.push_back(std::string(described->name) + " " +
+                            std::string(described->stack_effect) + " " +
+                            std::string(described->description));
+                    } else if (definitions.contains(name)) {
+                        result.output.push_back(name + " ( user-defined )");
+                    } else {
+                        return fail(token, "unknown word '" + name + "'");
+                    }
+                    break;
+                }
+                case BuiltinWordId::Validate: {
+                    const auto diagnostics = candidate.validate();
+                    if (diagnostics.empty()) {
+                        result.output.push_back("valid model: " +
+                            std::to_string(candidate.size()) +
+                            (candidate.size() == 1 ? " part" : " parts"));
+                        break;
+                    }
+                    for (const ModelDiagnostic& diagnostic : diagnostics) {
+                        const auto location = part_locations[diagnostic.part_index];
+                        result.diagnostics.push_back({location.first, location.second,
+                            "invalid part " + std::to_string(diagnostic.part_index + 1) +
+                            ": " + diagnostic.message});
+                    }
+                    return false;
+                }
                 }
             }
 

@@ -1,0 +1,6 @@
+\ Show the available vocabulary and describe one built-in word.
+words
+"cube" describe
+
+cube "sample" name "#38bdf8" color add
+validate

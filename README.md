@@ -12,6 +12,26 @@ Start a viewport with a `.3dshit` source file:
 
 Edit and save the file from any text editor or coding agent. Every observed content or replacement-save change is read and evaluated immediately, without a debounce timer. A successful complete-file evaluation atomically replaces the rendered model. Parse, evaluation, or validation failures appear in the viewport while the last valid model remains visible.
 
+Inspect a source file without opening the viewport:
+
+```sh
+./build/mac/3dshit inspect examples/introspection.3dshit
+```
+
+The command prints output produced by `words`, `describe`, and `validate`, followed
+by the resulting model's part count. Evaluation diagnostics are written to standard
+error and produce a nonzero exit status.
+
+Use `--json` for a stable, machine-readable result containing introspection output,
+the complete evaluated model, and structured diagnostics:
+
+```sh
+./build/mac/3dshit inspect examples/introspection.3dshit --json
+```
+
+The top-level object has `schemaVersion`, `ok`, `output`, `model`, and
+`diagnostics` fields. `model` is `null` after a failed atomic evaluation.
+
 The initial language supports `cube`, `wedge`, `cylinder`, `cone`, `sphere`, and `plane`, followed by postfix modifiers and `add`:
 
 ```forth
@@ -44,6 +64,9 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `i` | `( -- index )` | Push the zero-based index of the innermost active loop. |
 | `add` | `( part -- )` | Validate and append the part to the candidate model. |
 | `begin`, `commit` | `( -- )` | Optional transaction markers; the stack must be empty. |
+| `words` | `( -- )` | Emit the built-in words in registry order, followed by user-defined words in lexical order. |
+| `describe` | `( string -- )` | Emit the stack effect and description of a built-in, or identify a user-defined word. |
+| `validate` | `( -- )` | Validate parts added so far and emit a deterministic summary. |
 
 Transform order is translation, pivot translation, Z/Y/X rotation, scale, then inverse pivot translation. A zero pivot preserves the original behavior. For example, `cube 0 -0.5 0 pivot 0 0 45 rotation add` rotates a unit cube around the center of its bottom face.
 
@@ -64,6 +87,12 @@ may be nested, and `i` refers to the innermost loop:
   cube i 0.6 * 0 0 position add
 end
 ```
+
+Introspection output is returned separately from diagnostics, so it does not affect
+the value stack. For example, `words`, `"cube" describe`, and `validate` can be
+used inside an evaluation without changing the resulting model. `describe` rejects
+unknown names, and `validate` fails the complete evaluation if the candidate model
+is invalid.
 
 `examples/spiral-tower.3dshit` demonstrates repeated construction with `dup`: one unfinished cube remains on the stack as a template while independently transformed copies are added as successive tower levels.
 

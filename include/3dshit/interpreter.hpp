@@ -17,6 +17,7 @@ struct Diagnostic {
 
 struct EvaluationResult {
     std::vector<Diagnostic> diagnostics;
+    std::vector<std::string> output;
 
     [[nodiscard]] bool ok() const noexcept { return diagnostics.empty(); }
     explicit operator bool() const noexcept { return ok(); }

@@ -248,6 +248,44 @@ void rejects_invalid_or_unbounded_definitions() {
     assert(model.size() == 1);
 }
 
+void supports_deterministic_introspection() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+: z-shape cube ;
+: a-shape sphere ;
+words
+"cube" describe
+"a-shape" describe
+cube add
+validate
+)", model);
+    assert(result.ok());
+    assert(model.size() == 1);
+    assert(result.output.size() == 4);
+    assert(result.output[0].starts_with("cube wedge cylinder cone sphere plane "));
+    assert(result.output[0].ends_with("validate a-shape z-shape"));
+    assert(result.output[1] == "cube ( -- part ) Create a cube.");
+    assert(result.output[2] == "a-shape ( user-defined )");
+    assert(result.output[3] == "valid model: 1 part");
+
+    const auto unknown = evaluate("\"missing\" describe", model);
+    assert(!unknown);
+    assert(unknown.diagnostics[0].message == "unknown word 'missing'");
+    assert(model.size() == 1);
+
+    const auto wrong_type = evaluate("1 describe", model);
+    assert(!wrong_type);
+    assert(wrong_type.diagnostics[0].message ==
+           "'describe' expects a word name string");
+    assert(model.size() == 1);
+
+    const auto invalid = evaluate("cube 2 0 0 color add validate", model);
+    assert(!invalid);
+    assert(invalid.diagnostics[0].message ==
+           "invalid part 1: color components must be finite and in [0, 1]");
+    assert(model.size() == 1);
+}
+
 void reports_parse_and_stack_errors() {
     ModelDocument model;
     auto unterminated = evaluate("cube \"oops", model);
@@ -366,6 +404,7 @@ int main() {
     evaluates_bounded_repetition();
     rejects_invalid_or_unbounded_repetition_atomically();
     rejects_invalid_or_unbounded_definitions();
+    supports_deterministic_introspection();
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();
     file_watcher_reloads_immediately();

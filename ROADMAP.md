@@ -68,7 +68,7 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 - [x] Add numeric arithmetic with `+`, `-`, `*`, and `/`.
 - [x] Add bounded repetition with `times`, `i`, and `end`.
 - [ ] Add grouping, constants, and additional basic control flow.
-- [ ] Add `words`, `describe`, and `validate` introspection words.
+- [x] Add `words`, `describe`, and `validate` introspection words.
 - [ ] Version the language and reject incompatible scripts clearly.
 
 ### Example
@@ -95,7 +95,7 @@ commit
 - [x] Read the current file contents and reevaluate the complete file after each change.
 - [x] Assign evaluations increasing generations.
 - [ ] Queue model-document updates safely between render frames.
-- [ ] Return structured JSON results and errors when requested.
+- [x] Return structured JSON results and errors when requested.
 - [x] Treat each complete file evaluation as an atomic transaction.
 - [x] Replace the rendered model only after successful evaluation and validation.
 - [x] Preserve the last valid model when reading, parsing, or evaluation fails.
