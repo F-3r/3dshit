@@ -6,6 +6,7 @@ RAYLIB_DIR := vendor/raylib
 RAYLIB_SRC := $(RAYLIB_DIR)/src
 APP_SOURCES := $(wildcard src/*.cpp)
 CORE_TEST_SOURCES := $(wildcard tests/*.cpp) $(wildcard tests/core/*.cpp)
+CORE_LIBRARY_SOURCES := $(filter-out src/main.cpp src/live_app.cpp,$(APP_SOURCES))
 RAYLIB_SOURCES := rcore.c rshapes.c rtextures.c rtext.c rmodels.c raudio.c rglfw.c
 
 CPPFLAGS := -Iinclude -I$(RAYLIB_SRC)
@@ -31,19 +32,24 @@ LINUX_CXX ?= clang++
 LINUX_RAYLIB_CPPFLAGS := $(RAYLIB_CPPFLAGS) -D_GLFW_X11
 LINUX_LIBS := -lGL -lm -lpthread -ldl -lrt -lX11
 
-CORE_TEST_OBJECTS := $(patsubst tests/%.cpp,$(LINUX_BUILD)/tests/%.o,$(CORE_TEST_SOURCES))
-CORE_LIBRARY_SOURCES := $(filter-out src/main.cpp,$(APP_SOURCES))
-CORE_LIBRARY_OBJECTS := $(patsubst src/%.cpp,$(LINUX_BUILD)/core/%.o,$(CORE_LIBRARY_SOURCES))
-CORE_TEST_BINARY := $(LINUX_BUILD)/core-tests
+CORE_BUILD := $(BUILD_DIR)/core
+CORE_TEST_OBJECTS := $(patsubst tests/%.cpp,$(CORE_BUILD)/tests/%.o,$(CORE_TEST_SOURCES))
+CORE_LIBRARY_OBJECTS := $(patsubst src/%.cpp,$(CORE_BUILD)/src/%.o,$(CORE_LIBRARY_SOURCES))
+CORE_TEST_BINARY := $(CORE_BUILD)/core-tests
+ifeq ($(shell uname -s),Darwin)
+CORE_CXX := xcrun clang++
+else
+CORE_CXX ?= clang++
+endif
 
-.PHONY: mac linux test-core test-headless clean check-source check-raylib check-macos check-linux
+.PHONY: mac linux test-core test-headless clean check-source check-raylib check-macos check-linux check-core-toolchain
 
 mac: check-macos check-source check-raylib $(MAC_BINARY)
 
 linux: check-linux check-source check-raylib $(LINUX_BINARY)
 
-test-core: check-linux check-raylib
-	@test -n "$(CORE_TEST_SOURCES)" || { echo "error: no core tests found under tests/core/*.cpp" >&2; exit 1; }
+test-core: check-core-toolchain
+	@test -n "$(CORE_TEST_SOURCES)" || { echo "error: no core tests found under tests/" >&2; exit 1; }
 	@$(MAKE) --no-print-directory $(CORE_TEST_BINARY)
 	@$(CORE_TEST_BINARY)
 
@@ -74,6 +80,9 @@ check-linux:
 	@command -v $(LINUX_CC) >/dev/null
 	@command -v $(LINUX_CXX) >/dev/null
 
+check-core-toolchain:
+	@command -v $(word 1,$(CORE_CXX)) >/dev/null || { echo "error: $(word 1,$(CORE_CXX)) is required for core tests" >&2; exit 1; }
+
 $(MAC_BINARY): $(MAC_APP_OBJECTS) $(MAC_RAYLIB_OBJECTS)
 	@mkdir -p $(@D)
 	$(MAC_CXX) $(CXXFLAGS) $^ $(MAC_FRAMEWORKS) -o $@
@@ -98,21 +107,21 @@ $(LINUX_BUILD)/app/%.o: src/%.cpp
 	@mkdir -p $(@D)
 	$(LINUX_CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
-$(LINUX_BUILD)/core/%.o: src/%.cpp
+$(CORE_BUILD)/src/%.o: src/%.cpp
 	@mkdir -p $(@D)
-	$(LINUX_CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+	$(CORE_CXX) -Iinclude $(CXXFLAGS) -c $< -o $@
 
-$(LINUX_BUILD)/tests/%.o: tests/%.cpp
+$(CORE_BUILD)/tests/%.o: tests/%.cpp
 	@mkdir -p $(@D)
-	$(LINUX_CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
+	$(CORE_CXX) -Iinclude $(CXXFLAGS) -c $< -o $@
 
 $(LINUX_BUILD)/raylib/%.o: $(RAYLIB_SRC)/%.c
 	@mkdir -p $(@D)
 	$(LINUX_CC) $(LINUX_RAYLIB_CPPFLAGS) -O2 -MMD -MP -c $< -o $@
 
-$(CORE_TEST_BINARY): $(CORE_TEST_OBJECTS) $(CORE_LIBRARY_OBJECTS) $(LINUX_RAYLIB_OBJECTS)
+$(CORE_TEST_BINARY): $(CORE_TEST_OBJECTS) $(CORE_LIBRARY_OBJECTS)
 	@mkdir -p $(@D)
-	$(LINUX_CXX) $(CXXFLAGS) $^ $(LINUX_LIBS) -o $@
+	$(CORE_CXX) $(CXXFLAGS) $^ -o $@
 
 clean:
 	rm -rf $(BUILD_DIR) test-results

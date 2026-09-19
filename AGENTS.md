@@ -35,6 +35,7 @@ Run these first:
 
 ```sh
 git status --short --branch
+make test-core
 make mac
 ./build/mac/3dshit
 ```
@@ -42,7 +43,6 @@ make mac
 On Linux or in the toolchain container:
 
 ```sh
-make test-core
 make test-headless
 ```
 
@@ -71,6 +71,5 @@ contain a fully untracked implementation.
 
 ## Immediate priorities
 
-1. Add a native cross-platform core-test target.
-2. Continue the DSL with pivot, duplication/definitions, and introspection.
-3. Add structured inspection output for automation.
+1. Continue the DSL with pivot, duplication/definitions, and introspection.
+2. Add structured inspection output for automation.

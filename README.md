@@ -78,7 +78,7 @@ The smoke test runs core tests, renders `examples/hello.3dshit` under Xvfb, and 
 
 - `make mac` builds `build/mac/3dshit` with Apple Clang and macOS frameworks.
 - `make linux` builds `build/linux/3dshit` with Clang and X11/OpenGL libraries.
-- `make test-core` builds and runs the C++ core test executable on Linux.
+- `make test-core` builds and runs the platform-independent C++ core tests natively on macOS or Linux, without linking raylib.
 - `make test-headless` builds and renders the example under Xvfb on Linux.
 - `make clean` removes `build/` and `test-results/`.
 

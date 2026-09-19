@@ -49,6 +49,7 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 - [x] Ensure a document represents exactly one model asset composed of parts.
 - [x] Exclude authored cameras, lights, environments, and world-level entities.
 - [x] Add document validation with structured diagnostics.
+- [x] Run platform-independent core tests natively on macOS and Linux.
 
 ## 3. Build the Forth-like language
 
