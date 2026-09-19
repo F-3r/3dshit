@@ -126,7 +126,7 @@ commit
 - [x] Preserve the preview camera across successful reloads.
 - [x] Keep the last valid model visible after a script error.
 - [x] Display concise parse, runtime, and validation errors as an overlay.
-- [ ] Add orthographic and fixed camera modes through DSL words or CLI flags.
+- [x] Add orthographic and fixed camera modes through DSL words
 - [x] Support fixed-size frame capture for tests and agent inspection.
 - [ ] Make frame capture fully deterministic across supported platforms.
 

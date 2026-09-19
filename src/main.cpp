@@ -60,7 +60,14 @@ void write_json_result(const threedshit::EvaluationResult& result,
         if (index != 0) std::cout << ',';
         write_json_string(std::cout, result.output[index]);
     }
-    std::cout << "],\"model\":";
+    std::cout << "],\"cameraMode\":";
+    if (result.camera_mode) {
+        write_json_string(std::cout,
+                          threedshit::viewport_camera_mode_name(*result.camera_mode));
+    } else {
+        std::cout << "null";
+    }
+    std::cout << ",\"model\":";
     if (!model) {
         std::cout << "null";
     } else {
@@ -135,6 +142,7 @@ int inspect(const char* path, bool json) {
 
     for (const std::string& line : result.output) std::cout << line << '\n';
     std::cout << "language: " << *result.language_version << '\n'
+              << "camera: " << threedshit::viewport_camera_mode_name(*result.camera_mode) << '\n'
               << "model: " << model.size()
               << (model.size() == 1 ? " part\n" : " parts\n");
     return 0;

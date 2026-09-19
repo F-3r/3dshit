@@ -18,12 +18,27 @@ struct Diagnostic {
     std::string message;
 };
 
+// Editor/runtime metadata produced by evaluation. This intentionally lives
+// beside the interpreter result rather than in ModelDocument: camera state is
+// a viewport concern, not part of the authored model format.
+enum class ViewportCameraMode {
+    OrbitPerspective,
+    OrbitOrthographic,
+    FixedPerspective,
+    FixedOrthographic,
+};
+
+[[nodiscard]] std::string_view viewport_camera_mode_name(
+    ViewportCameraMode mode) noexcept;
+
 struct EvaluationResult {
     // Set after language selection succeeds. It is null when tokenization or a
     // language declaration fails before a compatible version can be selected.
     std::optional<std::size_t> language_version;
     std::vector<Diagnostic> diagnostics;
     std::vector<std::string> output;
+    // Present only after the complete source evaluates successfully.
+    std::optional<ViewportCameraMode> camera_mode;
 
     [[nodiscard]] bool ok() const noexcept { return diagnostics.empty(); }
     explicit operator bool() const noexcept { return ok(); }

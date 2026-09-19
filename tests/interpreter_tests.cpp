@@ -1,5 +1,7 @@
 #include "3dshit/interpreter.hpp"
 #include "3dshit/file_watcher.hpp"
+#include "3dshit/live_app.hpp"
+#include "3dshit/viewport_camera.hpp"
 
 #include <cassert>
 #include <chrono>
@@ -81,6 +83,63 @@ void evaluation_is_fresh_and_atomic() {
     assert(model.size() == 1);
     assert(model.parts()[0].id == 1);
     assert(model.parts()[0].primitive == Primitive::Plane);
+}
+
+void selects_viewport_camera_modes_atomically() {
+    struct Accepted {
+        const char* source;
+        ViewportCameraMode expected;
+    };
+    const Accepted accepted[] = {
+        {"cube add", ViewportCameraMode::OrbitPerspective},
+        {"camera-perspective cube add", ViewportCameraMode::OrbitPerspective},
+        {"camera-orthographic cube add", ViewportCameraMode::OrbitOrthographic},
+        {"camera-fixed-perspective cube add", ViewportCameraMode::FixedPerspective},
+        {"camera-fixed-orthographic cube add", ViewportCameraMode::FixedOrthographic},
+        {"camera-orthographic camera-perspective cube add",
+         ViewportCameraMode::OrbitPerspective},
+        {"0 if camera-fixed-perspective else camera-orthographic then cube add",
+         ViewportCameraMode::OrbitOrthographic},
+        {": fixed camera-fixed-orthographic ; 0 if fixed then cube add",
+         ViewportCameraMode::OrbitPerspective},
+        {": fixed camera-fixed-orthographic ; 2 times fixed end cube add",
+         ViewportCameraMode::FixedOrthographic},
+    };
+    ModelDocument model;
+    for (const Accepted& test : accepted) {
+        const EvaluationResult result = evaluate(test.source, model);
+        assert(result.ok());
+        assert(result.camera_mode == test.expected);
+    }
+
+    const EvaluationResult failed =
+        evaluate("camera-fixed-orthographic sphere add unknown", model);
+    assert(!failed.ok());
+    assert(!failed.camera_mode.has_value());
+    assert(model.size() == 1);
+    assert(model.parts().front().primitive == Primitive::Cube);
+}
+
+void classifies_and_bounds_viewport_camera_state() {
+    assert(!viewport_camera_is_orthographic(ViewportCameraMode::OrbitPerspective));
+    assert(viewport_camera_is_orthographic(ViewportCameraMode::OrbitOrthographic));
+    assert(!viewport_camera_is_orthographic(ViewportCameraMode::FixedPerspective));
+    assert(viewport_camera_is_orthographic(ViewportCameraMode::FixedOrthographic));
+    assert(viewport_camera_is_orbiting(ViewportCameraMode::OrbitPerspective));
+    assert(viewport_camera_is_orbiting(ViewportCameraMode::OrbitOrthographic));
+    assert(!viewport_camera_is_orbiting(ViewportCameraMode::FixedPerspective));
+    assert(!viewport_camera_is_orbiting(ViewportCameraMode::FixedOrthographic));
+    assert(close(viewport_camera_default_fovy(ViewportCameraMode::OrbitPerspective), 45.0F));
+    assert(close(viewport_camera_default_fovy(ViewportCameraMode::FixedOrthographic), 10.0F));
+    assert(close(viewport_camera_orthographic_zoom(10.0F, 1.0F), 9.0F));
+    assert(close(viewport_camera_orthographic_zoom(1.0F, 100.0F), 1.0F));
+    assert(close(viewport_camera_orthographic_zoom(250.0F, -100.0F), 250.0F));
+
+    const LiveAppOptions defaults;
+    assert(defaults.width == 1280 && defaults.height == 720);
+    assert(close(viewport_aspect_ratio(defaults.width, defaults.height), 16.0F / 9.0F));
+    assert(close(viewport_aspect_ratio(1440, 1000), 1.44F));
+    assert(close(viewport_aspect_ratio(0, 720), 0.0F));
 }
 
 void versions_the_language_explicitly_and_compatibly() {
@@ -459,7 +518,9 @@ validate
     assert(result.output.size() == 4);
     assert(result.output[0].starts_with("cube wedge cylinder cone sphere plane "));
     assert(result.output[0].ends_with(
-        "validate constant group end-group if else then a-shape z-shape"));
+        "validate constant group end-group if else then camera-perspective "
+        "camera-orthographic camera-fixed-perspective camera-fixed-orthographic "
+        "a-shape z-shape"));
     assert(result.output[1] == "cube ( -- part ) Create a cube.");
     assert(result.output[2] == "a-shape ( user-defined )");
     assert(result.output[3] == "valid model: 1 part");
@@ -663,7 +724,8 @@ void file_watcher_reloads_immediately() {
 }
 
 void complex_examples_evaluate() {
-    const auto load = [](const std::filesystem::path& path) {
+    const auto load = [](const std::filesystem::path& path,
+                         EvaluationResult* captured_result = nullptr) {
         std::ifstream input(path);
         assert(input);
         const std::string source{std::istreambuf_iterator<char>(input),
@@ -677,6 +739,7 @@ void complex_examples_evaluate() {
             }
         }
         assert(result.ok());
+        if (captured_result) *captured_result = result;
         return model;
     };
     const auto check = [&load](const std::filesystem::path& path,
@@ -692,6 +755,38 @@ void complex_examples_evaluate() {
     check("examples/spiral-tower.3dshit", 18);
     check("examples/versioned-signal.3dshit", 8);
     check("examples/live-reload-signal.3dshit", 3);
+    EvaluationResult camera_result;
+    const ModelDocument camera_study =
+        load("examples/fixed-orthographic-blocks.3dshit", &camera_result);
+    assert(camera_result.camera_mode == ViewportCameraMode::FixedOrthographic);
+    assert(camera_study.size() == 13);
+    const Part& camera_ground = camera_study.parts()[0];
+    assert(camera_ground.primitive == Primitive::Plane);
+    assert(camera_ground.name == "ground");
+    assert(camera_ground.transform.position == (Vec3{0.0F, -0.58F, 0.0F}));
+    assert(camera_ground.transform.scale == (Vec3{7.0F, 0.12F, 5.0F}));
+    assert(close(camera_ground.color.r, 23.0F / 255.0F));
+    const Part& left = camera_study.parts()[1];
+    assert(left.primitive == Primitive::Cube && left.name == "left-step");
+    assert(left.transform.position == (Vec3{-2.05F, -0.28F, 0.0F}));
+    assert(left.transform.scale == (Vec3{0.72F, 0.75F, 0.72F}));
+    assert(close(left.color.b, 248.0F / 255.0F));
+    const Part& right = camera_study.parts()[12];
+    assert(right.primitive == Primitive::Cube && right.name == "right-step");
+    assert(close(right.transform.position.x, 2.05F));
+    assert(close(right.transform.position.y, 1.32F));
+    assert(close(right.transform.position.z, -1.05F));
+    assert(right.transform.scale == (Vec3{0.72F, 1.65F, 0.72F}));
+    assert(close(right.color.r, 245.0F / 255.0F));
+    EvaluationResult perspective_result;
+    const ModelDocument perspective_study =
+        load("examples/fixed-perspective-blocks.3dshit", &perspective_result);
+    assert(perspective_result.camera_mode == ViewportCameraMode::FixedPerspective);
+    assert(perspective_study.size() == camera_study.size());
+    assert(perspective_study.parts()[0].name == camera_ground.name);
+    assert(perspective_study.parts()[0].transform == camera_ground.transform);
+    assert(perspective_study.parts()[12].name == right.name);
+    assert(perspective_study.parts()[12].transform == right.transform);
     const ModelDocument parade = load("examples/conditional-parade.3dshit");
     assert(parade.size() == 9);
     const Part& ground = parade.parts()[0];
@@ -778,6 +873,8 @@ int main() {
     catalog_exposes_each_builtin_once();
     evaluates_every_primitive_and_properties();
     evaluation_is_fresh_and_atomic();
+    selects_viewport_camera_modes_atomically();
+    classifies_and_bounds_viewport_camera_state();
     versions_the_language_explicitly_and_compatibly();
     accepts_explicit_transaction_markers();
     duplicates_unfinished_parts_independently();

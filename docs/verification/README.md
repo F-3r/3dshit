@@ -96,3 +96,65 @@ f65a136b41d9c10191a2f5afb2b64dff3ee35d303479ad78a671bfa0661ec5b1  live-reload-si
 e9cabab0eea9cd14c17e425ee9c0be29194e9645430aab7ac46ac9c6078119dc  live-reload-signal-final.3dshit
 499e23ff17efd324eba3825968d5ada8cf926619e8d2827ebc55d880f43c1a98  live-reload-signal.log
 ```
+
+## Fixed and orthographic camera modes
+
+`fixed-orthographic-blocks.png` and `fixed-perspective-blocks.png` render the
+same 13-part geometry from the same fixed pose. Their parallel and perspective
+projections are visibly distinct. `fixed-orthographic-blocks.inspect.json`
+records `cameraMode: "fixed-orthographic"`, 13 parts, and no diagnostics.
+
+The container contains neither `xdotool` nor `ydotool`, so synthetic pointer
+input was not added to this evidence. Instead, deterministic core tests cover
+the exact renderer decisions: orbit versus fixed mobility, perspective versus
+orthographic projection, projection defaults, the orthographic zoom clamp from
+1 through 250, and the 1280x720 viewport's 16:9 aspect ratio. The paired Xvfb
+captures exercise the renderer itself.
+
+The artifacts were produced from `3dshit-test:local` (manifest
+`sha256:7b11086276b3cc8deed2366869cfc5d1ac8caec3250d5b5ed84814d6f2ce32ef`).
+The image was rebuilt from the current source and tested with:
+
+```sh
+docker buildx build --platform linux/arm64 \
+  --network=none \
+  -t 3dshit-test:local --load .
+
+mkdir -p test-results
+chmod ugo+rwx test-results
+
+docker run --rm \
+  --platform linux/arm64 \
+  --network=none \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+  --mount type=bind,src="$(pwd)/test-results",dst=/workspace/test-results \
+  3dshit-test:local \
+  sh -lc 'make test-headless && \
+    xvfb-run -a -s "-screen 0 1440x1000x24" \
+      ./build/linux/3dshit render examples/fixed-orthographic-blocks.3dshit \
+      --output test-results/fixed-orthographic-blocks.png && \
+    xvfb-run -a -s "-screen 0 1440x1000x24" \
+      ./build/linux/3dshit render examples/fixed-perspective-blocks.3dshit \
+      --output test-results/fixed-perspective-blocks.png && \
+    ./build/linux/3dshit inspect examples/fixed-orthographic-blocks.3dshit \
+      --json > test-results/fixed-orthographic-blocks.inspect.json && \
+    test -s test-results/fixed-orthographic-blocks.png && \
+    test -s test-results/fixed-perspective-blocks.png'
+
+grep -F '"cameraMode":"fixed-orthographic"' \
+  test-results/fixed-orthographic-blocks.inspect.json >/dev/null
+grep -F '"partCount":13' \
+  test-results/fixed-orthographic-blocks.inspect.json >/dev/null
+```
+
+The generated files were copied unchanged into this directory. SHA-256
+digests:
+
+```text
+1b9e5e4ef3f155bc2c200dd5a84033db2fdf2a9691ca81888819a4f9ae66976c  fixed-orthographic-blocks.png
+dca33e02e77cd661f55771080d8c788eabb34f03d4175cccfa5cf81535e9f2a8  fixed-perspective-blocks.png
+e3bbfe702233010dd5b7aeb9ae553b5646a589de309289f9e25869eb50d4af64  fixed-orthographic-blocks.inspect.json
+```

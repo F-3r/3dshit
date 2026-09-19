@@ -69,6 +69,7 @@ enum class BuiltinWordId {
     If,
     Else,
     Then,
+    CameraMode,
 };
 
 struct BuiltinWord {
@@ -91,7 +92,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 32> words_{{
+    const std::array<BuiltinWord, 36> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -124,6 +125,10 @@ private:
         {"if", "( condition -- )", "Execute a conditional branch.", BuiltinWordId::If},
         {"else", "( -- )", "Begin the false conditional branch.", BuiltinWordId::Else},
         {"then", "( -- )", "End a conditional.", BuiltinWordId::Then},
+        {"camera-perspective", "( -- )", "Use the orbiting perspective viewport camera.", BuiltinWordId::CameraMode},
+        {"camera-orthographic", "( -- )", "Use the orbiting orthographic viewport camera.", BuiltinWordId::CameraMode},
+        {"camera-fixed-perspective", "( -- )", "Use a fixed perspective viewport camera.", BuiltinWordId::CameraMode},
+        {"camera-fixed-orthographic", "( -- )", "Use a fixed orthographic viewport camera.", BuiltinWordId::CameraMode},
     }};
 };
 
@@ -265,6 +270,16 @@ std::optional<Color> parse_hex_color(const std::string& text) {
 } // namespace
 
 Interpreter::Interpreter(InterpreterLimits limits) : limits_(limits) {}
+
+std::string_view viewport_camera_mode_name(ViewportCameraMode mode) noexcept {
+    switch (mode) {
+    case ViewportCameraMode::OrbitPerspective: return "orbit-perspective";
+    case ViewportCameraMode::OrbitOrthographic: return "orbit-orthographic";
+    case ViewportCameraMode::FixedPerspective: return "fixed-perspective";
+    case ViewportCameraMode::FixedOrthographic: return "fixed-orthographic";
+    }
+    return "orbit-perspective";
+}
 
 const InterpreterLimits& Interpreter::limits() const noexcept { return limits_; }
 
@@ -466,6 +481,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     if (!prepared_program) return result;
 
     ModelDocument candidate;
+    ViewportCameraMode candidate_camera_mode = ViewportCameraMode::OrbitPerspective;
     using ConstantValue = std::variant<double, std::string>;
     std::unordered_map<std::string, ConstantValue> constants;
     std::vector<std::pair<std::size_t, std::size_t>> part_locations;
@@ -801,6 +817,17 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     return fail(token, "unexpected 'else'");
                 case BuiltinWordId::Then:
                     return fail(token, "unexpected 'then'");
+                case BuiltinWordId::CameraMode:
+                    if (token.text == "camera-orthographic") {
+                        candidate_camera_mode = ViewportCameraMode::OrbitOrthographic;
+                    } else if (token.text == "camera-fixed-perspective") {
+                        candidate_camera_mode = ViewportCameraMode::FixedPerspective;
+                    } else if (token.text == "camera-fixed-orthographic") {
+                        candidate_camera_mode = ViewportCameraMode::FixedOrthographic;
+                    } else {
+                        candidate_camera_mode = ViewportCameraMode::OrbitPerspective;
+                    }
+                    break;
                 }
             }
 
@@ -833,7 +860,10 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         result.diagnostics.push_back({location.first, location.second, "invalid part " +
             std::to_string(diagnostic.part_index + 1) + ": " + diagnostic.message});
     }
-    if (result.ok()) output.swap(candidate);
+    if (result.ok()) {
+        output.swap(candidate);
+        result.camera_mode = candidate_camera_mode;
+    }
     return result;
 }
 

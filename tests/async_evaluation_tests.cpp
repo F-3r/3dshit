@@ -87,10 +87,11 @@ std::optional<CompletedEvaluation> wait_for_completion(EvaluationWorker& worker)
 void evaluation_worker_tests() {
     {
         EvaluationWorker worker;
-        const auto generation = worker.submit("sphere add");
+        const auto generation = worker.submit("camera-fixed-orthographic sphere add");
         const auto completed = wait_for_completion(worker);
         assert(completed->generation == generation);
         assert(completed->result.ok());
+        assert(completed->result.camera_mode == ViewportCameraMode::FixedOrthographic);
         assert(completed->model.size() == 1);
         assert(completed->model.parts().front().primitive == Primitive::Sphere);
         assert(!worker.poll());

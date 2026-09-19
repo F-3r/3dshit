@@ -25,6 +25,7 @@ EOF
 grep -F '"ok":true' "$output" >/dev/null
 grep -F '"schemaVersion":1' "$output" >/dev/null
 grep -F '"languageVersion":1' "$output" >/dev/null
+grep -F '"cameraMode":"orbit-perspective"' "$output" >/dev/null
 grep -F '"name":"nested","groupPath":["outer","quoted\"slash\\tab\t"]' "$output" >/dev/null
 grep -F '"name":"root","groupPath":[]' "$output" >/dev/null
 grep -F '"diagnostics":[]' "$output" >/dev/null
@@ -41,6 +42,14 @@ grep -F '"languageVersion":1' "$output" >/dev/null
 grep -F '"ok":true' "$output" >/dev/null
 grep -F '"partCount":1' "$output" >/dev/null
 
+cat >"$explicit_fixture" <<'EOF'
+3dshit 1
+camera-fixed-orthographic
+cube add
+EOF
+"$binary" inspect "$explicit_fixture" --json >"$output"
+grep -F '"cameraMode":"fixed-orthographic"' "$output" >/dev/null
+
 cat >"$failure_fixture" <<'EOF'
 3dshit 1
 unknown
@@ -53,6 +62,7 @@ grep -F '"schemaVersion":1' "$output" >/dev/null
 grep -F '"languageVersion":1' "$output" >/dev/null
 grep -F '"ok":false' "$output" >/dev/null
 grep -F '"model":null' "$output" >/dev/null
+grep -F '"cameraMode":null' "$output" >/dev/null
 grep -F '"diagnostics":[{"line":2,"column":1,"message":"unknown word '\''unknown'\''"}]' "$output" >/dev/null
 
 printf '3dshit latest\n' >"$failure_fixture"

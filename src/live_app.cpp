@@ -2,6 +2,7 @@
 
 #include "3dshit/file_watcher.hpp"
 #include "3dshit/evaluation_worker.hpp"
+#include "3dshit/viewport_camera.hpp"
 
 #include "raylib.h"
 #include "rlgl.h"
@@ -74,8 +75,13 @@ void update_orbit(Camera3D& camera, float& yaw, float& pitch, float& distance) {
         yaw -= delta.x * 0.006F;
         pitch = std::clamp(pitch - delta.y * 0.006F, -1.45F, 1.45F);
     }
-    distance = std::clamp(distance - GetMouseWheelMove() * std::max(0.5F, distance * 0.1F),
-                          1.0F, 250.0F);
+    const float wheel = GetMouseWheelMove();
+    if (camera.projection == CAMERA_ORTHOGRAPHIC) {
+        camera.fovy = viewport_camera_orthographic_zoom(camera.fovy, wheel);
+    } else {
+        distance = std::clamp(distance - wheel * std::max(0.5F, distance * 0.1F),
+                              1.0F, 250.0F);
+    }
     const float horizontal = distance * std::cos(pitch);
     camera.position = {camera.target.x + horizontal * std::sin(yaw),
                        camera.target.y + distance * std::sin(pitch),
@@ -113,6 +119,7 @@ int run_live_app(const LiveAppOptions& options) {
     std::string error;
     bool evaluated = false;
     bool valid = false;
+    ViewportCameraMode camera_mode = ViewportCameraMode::OrbitPerspective;
     std::string last_read_error;
     int frames_after_evaluation = 0;
 
@@ -138,6 +145,15 @@ int run_live_app(const LiveAppOptions& options) {
             evaluated = true;
             if (completion->result.ok()) {
                 model.swap(completion->model); // Apply only between rendered frames.
+                const ViewportCameraMode next_mode = *completion->result.camera_mode;
+                const bool was_orthographic = viewport_camera_is_orthographic(camera_mode);
+                const bool is_orthographic = viewport_camera_is_orthographic(next_mode);
+                if (was_orthographic != is_orthographic) {
+                    camera.fovy = viewport_camera_default_fovy(next_mode);
+                }
+                camera.projection = is_orthographic ? CAMERA_ORTHOGRAPHIC
+                                                    : CAMERA_PERSPECTIVE;
+                camera_mode = next_mode;
                 error.clear();
                 valid = true;
                 TraceLog(LOG_INFO, "LIVE: generation %llu committed (%llu parts)",
@@ -150,7 +166,8 @@ int run_live_app(const LiveAppOptions& options) {
             }
         }
 
-        if (!options.once) update_orbit(camera, yaw, pitch, distance);
+        const bool orbiting = viewport_camera_is_orbiting(camera_mode);
+        if (!options.once && orbiting) update_orbit(camera, yaw, pitch, distance);
         BeginDrawing();
         ClearBackground(::Color{24, 27, 32, 255});
         BeginMode3D(camera);
@@ -160,7 +177,8 @@ int run_live_app(const LiveAppOptions& options) {
         DrawLine3D({}, {0.0F, 0.0F, 2.0F}, ::Color{0, 121, 241, 255});
         for (const Part& part : model.parts()) draw_part(part);
         EndMode3D();
-        DrawText("drag: orbit   wheel: zoom", 12, 10, 16, ::Color{190, 196, 205, 255});
+        const char* controls = orbiting ? "drag: orbit   wheel: zoom" : "fixed camera";
+        DrawText(controls, 12, 10, 16, ::Color{190, 196, 205, 255});
         draw_error_overlay(error);
         EndDrawing();
 

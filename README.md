@@ -36,8 +36,9 @@ the complete evaluated model, and structured diagnostics:
 ./build/mac/3dshit inspect examples/introspection.3dshit --json
 ```
 
-The top-level object has `schemaVersion`, `languageVersion`, `ok`, `output`, `model`, and
-`diagnostics` fields. `model` is `null` after a failed atomic evaluation.
+The top-level object has `schemaVersion`, `languageVersion`, `ok`, `output`,
+`cameraMode`, `model`, and `diagnostics` fields. `model` and `cameraMode` are
+`null` after a failed atomic evaluation.
 `languageVersion` is `null` only when tokenization or language selection fails;
 once a compatible version is selected, later evaluation failures retain it.
 
@@ -106,6 +107,19 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `constant` | `( value -- )` | Bind a number or string to the following word name for this evaluation. |
 | `group` | `( string -- )` | Begin a named group; subsequently added parts record its nested group path. |
 | `end-group` | `( -- )` | End the innermost active group. |
+| `camera-perspective` | `( -- )` | Select the default mouse-orbit perspective viewport. |
+| `camera-orthographic` | `( -- )` | Select a mouse-orbit orthographic viewport. |
+| `camera-fixed-perspective` | `( -- )` | Select a perspective viewport whose current pose cannot be moved. |
+| `camera-fixed-orthographic` | `( -- )` | Select an orthographic viewport whose current pose cannot be moved. |
+
+Camera words set evaluation metadata rather than model data: `ModelDocument`
+contains no camera. The last executed camera word wins, and a file without one
+uses `camera-perspective`. A successful live reload preserves the current pose;
+switching projection uses that projection's default framing (45-degree
+perspective or an orthographic view size of 10). A failed reload preserves the
+last valid model and camera mode.
+`examples/fixed-orthographic-blocks.3dshit` demonstrates the fixed orthographic
+mode.
 
 Transform order is translation, pivot translation, Z/Y/X rotation, scale, then inverse pivot translation. A zero pivot preserves the original behavior. For example, `cube 0 -0.5 0 pivot 0 0 45 rotation add` rotates a unit cube around the center of its bottom face.
 

@@ -1,0 +1,25 @@
+3dshit 1
+
+\ Renderer-only evaluation metadata: this view stays fixed and parallel.
+camera-fixed-orthographic
+
+plane "ground" name 0 -0.58 0 position 7 0.12 5 scale "#172033" color add
+
+\ A stepped, asymmetric block study makes the lack of perspective obvious.
+6 times
+  cube "left-step" name
+    i 0.82 * 2.05 -
+    i 0.32 * -0.28 +
+    0 position
+    0.72 i 0.18 * 0.75 + 0.72 scale
+    "#38bdf8" color add
+end
+
+6 times
+  cube "right-step" name
+    i 0.82 * 2.05 -
+    i 0.32 * -0.28 +
+    -1.05 position
+    0.72 i 0.18 * 0.75 + 0.72 scale
+    "#f59e0b" color add
+end
