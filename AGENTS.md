@@ -71,7 +71,6 @@ contain a fully untracked implementation.
 
 ## Immediate priorities
 
-1. Synchronize `ROADMAP.md` with the implemented state.
-2. Add a native cross-platform core-test target.
-3. Establish a clean tested baseline commit.
-4. Continue the DSL with pivot, duplication/definitions, and introspection.
+1. Add a native cross-platform core-test target.
+2. Continue the DSL with pivot, duplication/definitions, and introspection.
+3. Add structured inspection output for automation.

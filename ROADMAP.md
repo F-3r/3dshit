@@ -52,13 +52,17 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 
 ## 3. Build the Forth-like language
 
-- [ ] Implement tokenizer, value stack, interpreter, and word registry.
+- [x] Implement tokenizer, value stack, and interpreter.
+- [ ] Add a general word registry for built-ins and user definitions.
 - [ ] Document every word with its stack effect.
-- [ ] Add primitive words for cube, wedge, cylinder, cone, sphere, and plane.
-- [ ] Add transform words for position, rotation, scale, and pivot.
-- [ ] Add flat-color words using hexadecimal and numeric color values.
+- [x] Add primitive words for cube, wedge, cylinder, cone, sphere, and plane.
+- [x] Add transform words for position, rotation, and scale.
+- [ ] Add a pivot transform word.
+- [x] Add flat-color words using hexadecimal and numeric color values.
 - [ ] Add naming, grouping, duplication, and reusable definitions.
-- [ ] Add comments, constants, arithmetic, and basic control flow.
+- [x] Add naming.
+- [x] Add comments.
+- [ ] Add grouping, duplication, reusable definitions, constants, arithmetic, and basic control flow.
 - [ ] Add `words`, `describe`, and `validate` introspection words.
 - [ ] Version the language and reject incompatible scripts clearly.
 
@@ -79,20 +83,21 @@ commit
 
 ## 4. Add file-driven live evaluation
 
-- [ ] Execute a script from a file.
-- [ ] Start a persistent graphical session with `3dshit live`.
-- [ ] Watch the active source file and detect replacement as well as in-place writes.
-- [ ] Trigger reevaluation immediately for every observed file change, with no debounce delay.
-- [ ] Read the current file contents and reevaluate the complete file after each change.
-- [ ] Assign evaluations increasing generations so stale results cannot replace newer ones.
+- [x] Execute a script from a file.
+- [x] Start a persistent graphical session with `3dshit live`.
+- [x] Watch the active source file and detect replacement as well as in-place writes.
+- [x] Trigger reevaluation immediately for every observed file change, with no debounce delay.
+- [x] Read the current file contents and reevaluate the complete file after each change.
+- [x] Assign evaluations increasing generations.
 - [ ] Queue model-document updates safely between render frames.
 - [ ] Return structured JSON results and errors when requested.
-- [ ] Treat each complete file evaluation as an atomic transaction.
-- [ ] Replace the rendered model only after successful evaluation and validation.
-- [ ] Preserve the last valid model when reading, parsing, or evaluation fails.
-- [ ] Add deterministic exit codes for automation.
-- [ ] Add execution limits for instructions, stack depth, and memory.
-- [ ] Exclude network, process execution, and unrestricted filesystem words.
+- [x] Treat each complete file evaluation as an atomic transaction.
+- [x] Replace the rendered model only after successful evaluation and validation.
+- [x] Preserve the last valid model when reading, parsing, or evaluation fails.
+- [x] Add deterministic exit codes for the implemented CLI commands.
+- [x] Add limits for tokens, stack depth, string size, and model part count.
+- [ ] Add explicit instruction and total-memory limits.
+- [x] Exclude network, process execution, and unrestricted filesystem words.
 
 ### Intended interfaces
 
@@ -105,31 +110,34 @@ commit
 
 ## 5. Build the real-time graphical renderer
 
-- [ ] Render the interpreted model continuously using raylib.
-- [ ] Apply committed model changes on the next rendered frame.
-- [ ] Keep rendering and camera input responsive during interpretation.
-- [ ] Add an orbiting perspective camera controlled by the mouse.
-- [ ] Render a ground grid and world axes.
-- [ ] Preserve the preview camera across successful reloads.
-- [ ] Keep the last valid model visible after a script error.
-- [ ] Display concise parse, runtime, and validation errors as an overlay.
+- [x] Render the interpreted model continuously using raylib.
+- [x] Apply committed model changes on the next rendered frame.
+- [ ] Move interpretation off the render/input path so expensive evaluations cannot stall a frame.
+- [x] Add an orbiting perspective camera controlled by the mouse.
+- [x] Render a ground grid and world axes.
+- [x] Preserve the preview camera across successful reloads.
+- [x] Keep the last valid model visible after a script error.
+- [x] Display concise parse, runtime, and validation errors as an overlay.
 - [ ] Add orthographic and fixed camera modes through DSL words or CLI flags.
-- [ ] Support deterministic frame capture for tests and agent inspection.
+- [x] Support fixed-size frame capture for tests and agent inspection.
+- [ ] Make frame capture fully deterministic across supported platforms.
 
 ## 6. Define scripts and projects
 
-- [ ] Use `.3dshit` as the canonical source format.
+- [x] Use `.3dshit` as the canonical source format.
 - [ ] Define safe, project-relative script inclusion.
 - [ ] Support reusable local libraries of shapes and procedures.
 - [ ] Add deterministic formatting or canonical output where useful.
-- [ ] Ensure projects can build without network access.
-- [ ] Add example projects and language conformance tests.
+- [x] Ensure projects can build without network access.
+- [x] Add representative example scripts and interpreter tests.
+- [ ] Add a formal language conformance test suite.
 
 ## 7. Add output formats
 
 - [ ] Export OBJ as the first simple interchange format.
 - [ ] Export GLB/glTF while preserving flat colors and transforms.
-- [ ] Export PNG previews with configurable dimensions and transparency.
+- [x] Export PNG previews at the viewport's fixed dimensions.
+- [ ] Add configurable PNG dimensions and transparency.
 - [ ] Optionally combine repeated geometry during export.
 - [ ] Add export-scale and coordinate-system flags.
 - [ ] Verify exported models in at least two independent viewers.
