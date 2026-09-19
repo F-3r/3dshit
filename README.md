@@ -37,8 +37,8 @@ the complete evaluated model, and structured diagnostics:
 ```
 
 The top-level object has `schemaVersion`, `languageVersion`, `ok`, `output`,
-`cameraMode`, `model`, and `diagnostics` fields. `model` and `cameraMode` are
-`null` after a failed atomic evaluation.
+`cameraMode`, `lighting`, `model`, and `diagnostics` fields. `model`,
+`cameraMode`, and `lighting` are `null` after a failed atomic evaluation.
 `languageVersion` is `null` only when tokenization or language selection fails;
 once a compatible version is selected, later evaluation failures retain it.
 
@@ -111,6 +111,8 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `camera-orthographic` | `( -- )` | Select a mouse-orbit orthographic viewport. |
 | `camera-fixed-perspective` | `( -- )` | Select a perspective viewport whose current pose cannot be moved. |
 | `camera-fixed-orthographic` | `( -- )` | Select an orthographic viewport whose current pose cannot be moved. |
+| `light-direction` | `( x y z -- )` | Set the normalized sun direction toward the model; zero vectors are rejected. |
+| `light-intensity` | `( intensity -- )` | Set sun intensity in the bounded range 0 through 1. |
 
 Camera words set evaluation metadata rather than model data: `ModelDocument`
 contains no camera. The last executed camera word wins, and a file without one
@@ -120,6 +122,16 @@ perspective or an orthographic view size of 10). A failed reload preserves the
 last valid model and camera mode.
 `examples/fixed-orthographic-blocks.3dshit` demonstrates the fixed orthographic
 mode.
+
+Lighting words set renderer metadata rather than model data: `ModelDocument`
+contains no light or raylib types. The direction points from a surface toward
+the sun and is normalized during evaluation. The renderer applies a small
+ambient floor and a deterministic per-part tint based on each part's transformed
+up-facing normal, then shows the sun direction as a viewport marker. This is a
+simple preview model rather than full per-face lighting. Files without lighting
+words use the exactly normalized overhead direction and full intensity. A failed
+reload preserves the last valid lighting settings. See
+`examples/lighting-study.3dshit` for a compact example.
 
 Transform order is translation, pivot translation, Z/Y/X rotation, scale, then inverse pivot translation. A zero pivot preserves the original behavior. For example, `cube 0 -0.5 0 pivot 0 0 45 rotation add` rotates a unit cube around the center of its bottom face.
 

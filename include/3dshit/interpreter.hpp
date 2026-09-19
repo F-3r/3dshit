@@ -31,6 +31,18 @@ enum class ViewportCameraMode {
 [[nodiscard]] std::string_view viewport_camera_mode_name(
     ViewportCameraMode mode) noexcept;
 
+// Renderer metadata produced by evaluation. Like camera state, lighting is
+// deliberately kept out of ModelDocument so a model remains portable and
+// independent of raylib. The direction points from a surface toward the sun
+// and is normalized by the interpreter. The default is the exactly normalized
+// overhead direction, which keeps files without lighting words deterministic.
+struct ViewportLighting {
+    Vec3 direction{0.0F, 1.0F, 0.0F};
+    float intensity{1.0F};
+
+    friend bool operator==(const ViewportLighting&, const ViewportLighting&) = default;
+};
+
 struct EvaluationResult {
     // Set after language selection succeeds. It is null when tokenization or a
     // language declaration fails before a compatible version can be selected.
@@ -39,6 +51,8 @@ struct EvaluationResult {
     std::vector<std::string> output;
     // Present only after the complete source evaluates successfully.
     std::optional<ViewportCameraMode> camera_mode;
+    // Present only after the complete source evaluates successfully.
+    std::optional<ViewportLighting> lighting;
 
     [[nodiscard]] bool ok() const noexcept { return diagnostics.empty(); }
     explicit operator bool() const noexcept { return ok(); }

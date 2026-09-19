@@ -21,6 +21,12 @@ container and Xvfb workflow documented in `AGENTS.md`.
   sphere leader, cone guide, and cube column inside bounded repetition.
 - `conditional-parade.inspect.json`: the corresponding in-container CLI
   inspection; it records the nine expected parts and no diagnostics.
+- `lighting-study.png`: the fixed-camera lighting example captured under the
+  ARM64 Linux/Xvfb workflow, including the authored sun-direction marker and
+  the deterministic per-part tint preview.
+- `lighting-study.inspect.json`: the corresponding in-container CLI inspection;
+  it records the normalized lighting direction, intensity, seven parts, and no
+  diagnostics.
 - `live-reload-signal.mp4`: four seconds of the real persistent viewport. The
   watched source is atomically edited during capture; the high blue signal
   becomes a lower magenta signal while the same live process remains open.
@@ -33,7 +39,8 @@ container and Xvfb workflow documented in `AGENTS.md`.
 - `deterministic-capture.png`: the five-part fixed-camera capture produced twice
   with byte-identical results and an opaque RGBA channel.
 - `deterministic-capture.inspect.json`: semantic evidence for the fixed camera,
-  five named parts, their transforms/colors, and empty diagnostics.
+  default overhead lighting, five named parts, their transforms/colors, and
+  empty diagnostics.
 - `deterministic-capture.log`: the second capture's graphics/software-renderer
   report and exact ordered two-frame/export trace.
 - `deterministic-capture.sha256`: hashes for the PNG, inspection, and both
@@ -71,13 +78,13 @@ directory. The exact image manifest and artifact hashes are recorded below.
 Final deterministic-capture provenance:
 
 ```text
-image: sha256:3a359b4fe141a74601a00a3b5e0e3797cd12e95e635ec9a594d41d7dd00bbe49
-deterministic-capture.png: 153ca2a82ee38385493d76e5cd2b9e756af356000f6b581e6dee3cbcf4b52b70
-deterministic-capture.inspect.json: c800fb6ae23b59a3cacd9eefa6a391d8145a5fa782cac81fafec1f38b67e5225
-deterministic-capture.log: b0e63775cc084395cfd13eca27952a5b1a3a58d201fcc33951e386f93abdd3fd
-deterministic-capture.sha256: 6dbed894ea8c221f682a68126071311aad434d71365e0df94d82a770abd0d750
-run-1 PNG: 153ca2a82ee38385493d76e5cd2b9e756af356000f6b581e6dee3cbcf4b52b70
-run-2 PNG: 153ca2a82ee38385493d76e5cd2b9e756af356000f6b581e6dee3cbcf4b52b70
+image: sha256:2643a1ee6494cf2f6c43abb48a794d41b018ed1ecb18c417e91b7ff33f91d66e
+deterministic-capture.png: c0ec6f1cd4abd10492ffd16e53752b416ba3f2454e06100afaa51df7fcc0966e
+deterministic-capture.inspect.json: e29d34dbd78862105fd8f240afe29cd46a2e1e97febcdbcf9b4a35b9344a5829
+deterministic-capture.log: 33383a88de60f8f8c0b1fe66ef686784849eaa22f4a17e8d40568d4371cb9026
+deterministic-capture.sha256: ee0d360eb035827628cc60e8e99c107b168210d16f213f1d14171979f6e52a01
+run-1 PNG: c0ec6f1cd4abd10492ffd16e53752b416ba3f2454e06100afaa51df7fcc0966e
+run-2 PNG: c0ec6f1cd4abd10492ffd16e53752b416ba3f2454e06100afaa51df7fcc0966e
 ```
 
 The versioned-signal artifacts were produced from image

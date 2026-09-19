@@ -27,6 +27,43 @@ namespace {
     return {channel(color.r), channel(color.g), channel(color.b), channel(color.a)};
 }
 
+Vec3 rotate_normal(Vec3 normal, const Vec3& rotation) {
+    constexpr float degrees_to_radians = 3.14159265358979323846F / 180.0F;
+    const float x = rotation.x * degrees_to_radians;
+    const float y = rotation.y * degrees_to_radians;
+    const float z = rotation.z * degrees_to_radians;
+    const float sin_x = std::sin(x), cos_x = std::cos(x);
+    const float sin_y = std::sin(y), cos_y = std::cos(y);
+    const float sin_z = std::sin(z), cos_z = std::cos(z);
+
+    // Match the renderer's Z/Y/X transform order for the representative
+    // upward-facing surface normal used by the simple flat-color shader.
+    const Vec3 after_x{normal.x, normal.y * cos_x - normal.z * sin_x,
+                       normal.y * sin_x + normal.z * cos_x};
+    const Vec3 after_y{after_x.x * cos_y + after_x.z * sin_y, after_x.y,
+                       -after_x.x * sin_y + after_x.z * cos_y};
+    return {after_y.x * cos_z - after_y.y * sin_z,
+            after_y.x * sin_z + after_y.y * cos_z, after_y.z};
+}
+
+::Color shaded_color(const Part& part, const ViewportLighting& lighting) {
+    const Vec3 normal = rotate_normal({0.0F, 1.0F, 0.0F}, part.transform.rotation);
+    const float dot = normal.x * lighting.direction.x +
+                      normal.y * lighting.direction.y +
+                      normal.z * lighting.direction.z;
+    const float lambert = std::max(0.0F, dot);
+    // Keep an ambient floor so zero intensity remains legible while the
+    // authored direction and intensity still have a clear visual effect. This
+    // is intentionally a deterministic per-part tint using one representative
+    // up-facing normal; it is not a full per-face material/light simulation.
+    const float shade = 0.25F + 0.75F * lighting.intensity * lambert;
+    Color lit = part.color;
+    lit.r *= shade;
+    lit.g *= shade;
+    lit.b *= shade;
+    return ray_color(lit);
+}
+
 void draw_wedge(::Color color) {
     // Unit triangular prism: a useful low-poly wedge without owning a GPU mesh.
     const ::Vector3 a{-0.5F, -0.5F, -0.5F}, b{0.5F, -0.5F, -0.5F};
@@ -39,9 +76,9 @@ void draw_wedge(::Color color) {
     DrawTriangle3D(c, f, e, color); DrawTriangle3D(c, e, b, color);
 }
 
-void draw_part(const Part& part) {
+void draw_part(const Part& part, const ViewportLighting& lighting) {
     const Transform& t = part.transform;
-    const ::Color color = ray_color(part.color);
+    const ::Color color = shaded_color(part, lighting);
     rlPushMatrix();
     rlTranslatef(t.position.x, t.position.y, t.position.z);
     rlTranslatef(t.pivot.x, t.pivot.y, t.pivot.z);
@@ -119,7 +156,8 @@ Camera3D fixed_camera(ViewportCameraMode mode) {
 }
 
 void draw_viewport_frame(const ModelDocument& model, const Camera3D& camera,
-                         bool orbiting, const std::string& error) {
+                         bool orbiting, const ViewportLighting& lighting,
+                         const std::string& error) {
     BeginDrawing();
     ClearBackground(::Color{24, 27, 32, 255});
     BeginMode3D(camera);
@@ -127,7 +165,13 @@ void draw_viewport_frame(const ModelDocument& model, const Camera3D& camera,
     DrawLine3D({}, {2.0F, 0.0F, 0.0F}, ::Color{230, 41, 55, 255});
     DrawLine3D({}, {0.0F, 2.0F, 0.0F}, ::Color{0, 228, 48, 255});
     DrawLine3D({}, {0.0F, 0.0F, 2.0F}, ::Color{0, 121, 241, 255});
-    for (const Part& part : model.parts()) draw_part(part);
+    const ::Vector3 sun_origin{0.0F, 0.75F, 0.0F};
+    const ::Vector3 sun_tip{sun_origin.x + lighting.direction.x * 2.5F,
+                            sun_origin.y + lighting.direction.y * 2.5F,
+                            sun_origin.z + lighting.direction.z * 2.5F};
+    DrawLine3D(sun_origin, sun_tip, ::Color{255, 220, 90, 220});
+    DrawSphere(sun_tip, 0.12F, ::Color{255, 220, 90, 255});
+    for (const Part& part : model.parts()) draw_part(part, lighting);
     EndMode3D();
     DrawText(orbiting ? "drag: orbit   wheel: zoom" : "fixed camera", 12, 10, 16,
              ::Color{190, 196, 205, 255});
@@ -183,8 +227,9 @@ int run_capture(const LiveAppOptions& options) {
         return 1;
     }
     const Camera3D camera = fixed_camera(*result.camera_mode);
+    const ViewportLighting lighting = *result.lighting;
     for (int frame = 1; frame <= 2; ++frame) {
-        draw_viewport_frame(model, camera, false, {});
+        draw_viewport_frame(model, camera, false, lighting, {});
         std::fprintf(stderr, "CAPTURE: deterministic frame %d/2\n", frame);
     }
 
@@ -227,6 +272,7 @@ int run_live_app(const LiveAppOptions& options) {
     std::string error;
     bool valid = false;
     ViewportCameraMode camera_mode = ViewportCameraMode::OrbitPerspective;
+    ViewportLighting lighting;
     camera.projection = viewport_camera_is_orthographic(camera_mode)
         ? CAMERA_ORTHOGRAPHIC
         : CAMERA_PERSPECTIVE;
@@ -254,6 +300,7 @@ int run_live_app(const LiveAppOptions& options) {
             if (completion->result.ok()) {
                 model.swap(completion->model); // Apply only between rendered frames.
                 const ViewportCameraMode next_mode = *completion->result.camera_mode;
+                const ViewportLighting next_lighting = *completion->result.lighting;
                 const bool was_orthographic = viewport_camera_is_orthographic(camera_mode);
                 const bool is_orthographic = viewport_camera_is_orthographic(next_mode);
                 if (was_orthographic != is_orthographic) {
@@ -262,6 +309,7 @@ int run_live_app(const LiveAppOptions& options) {
                 camera.projection = is_orthographic ? CAMERA_ORTHOGRAPHIC
                                                     : CAMERA_PERSPECTIVE;
                 camera_mode = next_mode;
+                lighting = next_lighting;
                 error.clear();
                 valid = true;
                 TraceLog(LOG_INFO, "LIVE: generation %llu committed (%llu parts)",
@@ -276,7 +324,7 @@ int run_live_app(const LiveAppOptions& options) {
 
         const bool orbiting = viewport_camera_is_orbiting(camera_mode);
         if (orbiting) update_orbit(camera, yaw, pitch, distance);
-        draw_viewport_frame(model, camera, orbiting, error);
+        draw_viewport_frame(model, camera, orbiting, lighting, error);
     }
 
     CloseWindow();

@@ -1,0 +1,14 @@
+3dshit 1
+camera-fixed-perspective
+0.5 1 0.375 light-direction
+0.82 light-intensity
+
+begin
+plane 0 -0.05 0 position 8 0.1 5 scale "#1f2937" color add
+cube -2 0.5 0 position 1 1 1 scale "#f97316" color add
+cube 0 0.5 0 position 1 1 1 scale 0 22 0 rotation "#22d3ee" color add
+cube 2 0.5 0 position 1 1 1 scale 0 44 0 rotation "#a78bfa" color add
+cube -1 1.55 0 position 0.8 0.7 0.8 scale 0 64 0 rotation "#facc15" color add
+cube 1 1.55 0 position 0.8 0.7 0.8 scale 0 -28 0 rotation "#4ade80" color add
+cube 0 2.55 0 position 0.55 0.45 0.55 scale 0 90 0 rotation "#fb7185" color add
+commit

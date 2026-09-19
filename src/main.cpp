@@ -67,6 +67,14 @@ void write_json_result(const threedshit::EvaluationResult& result,
     } else {
         std::cout << "null";
     }
+    std::cout << ",\"lighting\":";
+    if (result.lighting) {
+        std::cout << "{\"direction\":";
+        write_vec3(std::cout, result.lighting->direction);
+        std::cout << ",\"intensity\":" << result.lighting->intensity << '}';
+    } else {
+        std::cout << "null";
+    }
     std::cout << ",\"model\":";
     if (!model) {
         std::cout << "null";
@@ -143,6 +151,9 @@ int inspect(const char* path, bool json) {
     for (const std::string& line : result.output) std::cout << line << '\n';
     std::cout << "language: " << *result.language_version << '\n'
               << "camera: " << threedshit::viewport_camera_mode_name(*result.camera_mode) << '\n'
+              << "lighting: direction [" << result.lighting->direction.x << ','
+              << result.lighting->direction.y << ',' << result.lighting->direction.z
+              << "] intensity " << result.lighting->intensity << '\n'
               << "model: " << model.size()
               << (model.size() == 1 ? " part\n" : " parts\n");
     return 0;

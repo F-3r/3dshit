@@ -50,6 +50,17 @@ EOF
 "$binary" inspect "$explicit_fixture" --json >"$output"
 grep -F '"cameraMode":"fixed-orthographic"' "$output" >/dev/null
 
+cat >"$explicit_fixture" <<'EOF'
+3dshit 1
+0.5 1 0.375 light-direction
+0.5 light-intensity
+cube add
+EOF
+"$binary" inspect "$explicit_fixture" --json >"$output"
+grep -F '"ok":true' "$output" >/dev/null
+grep -F '"lighting":{"direction":[' "$output" >/dev/null
+grep -F '"intensity":0.5' "$output" >/dev/null
+
 cat >"$failure_fixture" <<'EOF'
 3dshit 1
 unknown
@@ -63,6 +74,7 @@ grep -F '"languageVersion":1' "$output" >/dev/null
 grep -F '"ok":false' "$output" >/dev/null
 grep -F '"model":null' "$output" >/dev/null
 grep -F '"cameraMode":null' "$output" >/dev/null
+grep -F '"lighting":null' "$output" >/dev/null
 grep -F '"diagnostics":[{"line":2,"column":1,"message":"unknown word '\''unknown'\''"}]' "$output" >/dev/null
 
 printf '3dshit latest\n' >"$failure_fixture"

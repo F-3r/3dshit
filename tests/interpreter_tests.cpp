@@ -142,6 +142,51 @@ void classifies_and_bounds_viewport_camera_state() {
     assert(close(viewport_aspect_ratio(0, 720), 0.0F));
 }
 
+void selects_viewport_lighting_atomically() {
+    ModelDocument model;
+    const EvaluationResult result = evaluate(
+        "1 2 2 light-direction 0.75 light-intensity cube add", model);
+    assert(result.ok());
+    assert(result.lighting.has_value());
+    assert(close(result.lighting->direction.x, 1.0F / 3.0F));
+    assert(close(result.lighting->direction.y, 2.0F / 3.0F));
+    assert(close(result.lighting->direction.z, 2.0F / 3.0F));
+    const Vec3& authored_direction = result.lighting->direction;
+    assert(close(authored_direction.x * authored_direction.x +
+                     authored_direction.y * authored_direction.y +
+                     authored_direction.z * authored_direction.z,
+                 1.0F));
+    assert(close(result.lighting->intensity, 0.75F));
+
+    const EvaluationResult defaults = evaluate("cube add", model);
+    assert(defaults.ok());
+    assert(defaults.lighting == ViewportLighting{});
+    assert(defaults.lighting->direction == (Vec3{0.0F, 1.0F, 0.0F}));
+    const Vec3& default_direction = defaults.lighting->direction;
+    assert(close(default_direction.x * default_direction.x +
+                     default_direction.y * default_direction.y +
+                     default_direction.z * default_direction.z,
+                 1.0F));
+
+    const EvaluationResult failed = evaluate(
+        "0 0 0 light-direction 0.5 light-intensity sphere add", model);
+    assert(!failed.ok());
+    assert(!failed.lighting.has_value());
+    assert(model.size() == 1);
+    assert(model.parts().front().primitive == Primitive::Cube);
+
+    const EvaluationResult bad_intensity = evaluate("1.1 light-intensity cube add", model);
+    assert(!bad_intensity.ok());
+    assert(bad_intensity.diagnostics.size() == 1);
+    assert(bad_intensity.diagnostics.front().message ==
+           "'light-intensity' expects a number in [0,1]");
+    const EvaluationResult bad_direction = evaluate("1 2 light-direction cube add", model);
+    assert(!bad_direction.ok());
+    assert(bad_direction.diagnostics.size() == 1);
+    assert(bad_direction.diagnostics.front().message ==
+           "'light-direction' expects: x y z");
+}
+
 void versions_the_language_explicitly_and_compatibly() {
     ModelDocument model;
     struct Accepted { const char* source; Primitive primitive; };
@@ -520,6 +565,7 @@ validate
     assert(result.output[0].ends_with(
         "validate constant group end-group if else then camera-perspective "
         "camera-orthographic camera-fixed-perspective camera-fixed-orthographic "
+        "light-direction light-intensity "
         "a-shape z-shape"));
     assert(result.output[1] == "cube ( -- part ) Create a cube.");
     assert(result.output[2] == "a-shape ( user-defined )");
@@ -863,6 +909,16 @@ void complex_examples_evaluate() {
     assert(close(goal.color.r, 251.0F / 255.0F));
     assert(close(goal.color.g, 191.0F / 255.0F));
     assert(close(goal.color.b, 36.0F / 255.0F));
+
+    EvaluationResult lighting_result;
+    const ModelDocument lighting = load("examples/lighting-study.3dshit",
+                                        &lighting_result);
+    assert(lighting.size() == 7);
+    assert(lighting_result.lighting.has_value());
+    assert(close(lighting_result.lighting->intensity, 0.82F));
+    assert(close(lighting_result.lighting->direction.x, 0.423999F));
+    assert(close(lighting_result.lighting->direction.y, 0.847998F));
+    assert(close(lighting_result.lighting->direction.z, 0.317999F));
 }
 
 } // namespace
@@ -875,6 +931,7 @@ int main() {
     evaluation_is_fresh_and_atomic();
     selects_viewport_camera_modes_atomically();
     classifies_and_bounds_viewport_camera_state();
+    selects_viewport_lighting_atomically();
     versions_the_language_explicitly_and_compatibly();
     accepts_explicit_transaction_markers();
     duplicates_unfinished_parts_independently();

@@ -10,7 +10,7 @@ INFO:     > rtextures:. loaded (optional)
 INFO:     > rtext:..... loaded (optional)
 INFO:     > rmodels:... loaded (optional)
 INFO:     > raudio:.... loaded (optional)
-INFO: DISPLAY: Device initialized successfully
+INFO: DISPLAY: Device initialized successfully 
 INFO:     > Display size: 1440 x 1000
 INFO:     > Screen size:  1280 x 720
 INFO:     > Render size:  1280 x 720

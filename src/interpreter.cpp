@@ -70,6 +70,8 @@ enum class BuiltinWordId {
     Else,
     Then,
     CameraMode,
+    LightDirection,
+    LightIntensity,
 };
 
 struct BuiltinWord {
@@ -92,7 +94,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 36> words_{{
+    const std::array<BuiltinWord, 38> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -129,6 +131,8 @@ private:
         {"camera-orthographic", "( -- )", "Use the orbiting orthographic viewport camera.", BuiltinWordId::CameraMode},
         {"camera-fixed-perspective", "( -- )", "Use a fixed perspective viewport camera.", BuiltinWordId::CameraMode},
         {"camera-fixed-orthographic", "( -- )", "Use a fixed orthographic viewport camera.", BuiltinWordId::CameraMode},
+        {"light-direction", "( x y z -- )", "Set the sun direction toward the model.", BuiltinWordId::LightDirection},
+        {"light-intensity", "( intensity -- )", "Set the sun intensity from 0 to 1.", BuiltinWordId::LightIntensity},
     }};
 };
 
@@ -482,6 +486,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
 
     ModelDocument candidate;
     ViewportCameraMode candidate_camera_mode = ViewportCameraMode::OrbitPerspective;
+    ViewportLighting candidate_lighting;
     using ConstantValue = std::variant<double, std::string>;
     std::unordered_map<std::string, ConstantValue> constants;
     std::vector<std::pair<std::size_t, std::size_t>> part_locations;
@@ -505,6 +510,27 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         value = {static_cast<float>(std::get<double>(stack[stack.size() - 3])),
                  static_cast<float>(std::get<double>(stack[stack.size() - 2])),
                  static_cast<float>(std::get<double>(stack[stack.size() - 1]))};
+        stack.erase(stack.end() - 3, stack.end());
+        return true;
+    };
+    auto pop_number_vec3 = [&](const Token& token, Vec3& value) {
+        if (stack.size() < 3 ||
+            !std::holds_alternative<double>(stack[stack.size() - 3]) ||
+            !std::holds_alternative<double>(stack[stack.size() - 2]) ||
+            !std::holds_alternative<double>(stack[stack.size() - 1])) {
+            fail(token, "'light-direction' expects: x y z");
+            return false;
+        }
+        const double x = std::get<double>(stack[stack.size() - 3]);
+        const double y = std::get<double>(stack[stack.size() - 2]);
+        const double z = std::get<double>(stack[stack.size() - 1]);
+        const double length = std::hypot(std::hypot(x, y), z);
+        if (!std::isfinite(length) || length <= 1.0e-12) {
+            fail(token, "'light-direction' expects a non-zero vector");
+            return false;
+        }
+        value = {static_cast<float>(x / length), static_cast<float>(y / length),
+                 static_cast<float>(z / length)};
         stack.erase(stack.end() - 3, stack.end());
         return true;
     };
@@ -828,6 +854,24 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                         candidate_camera_mode = ViewportCameraMode::OrbitPerspective;
                     }
                     break;
+                case BuiltinWordId::LightDirection: {
+                    Vec3 direction;
+                    if (!pop_number_vec3(token, direction)) return false;
+                    candidate_lighting.direction = direction;
+                    break;
+                }
+                case BuiltinWordId::LightIntensity:
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'light-intensity' expects a number in [0,1]");
+                    }
+                    if (const double intensity = std::get<double>(stack.back());
+                        intensity < 0.0 || intensity > 1.0 || !std::isfinite(intensity)) {
+                        return fail(token, "'light-intensity' expects a number in [0,1]");
+                    } else {
+                        candidate_lighting.intensity = static_cast<float>(intensity);
+                        stack.pop_back();
+                    }
+                    break;
                 }
             }
 
@@ -863,6 +907,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     if (result.ok()) {
         output.swap(candidate);
         result.camera_mode = candidate_camera_mode;
+        result.lighting = candidate_lighting;
     }
     return result;
 }

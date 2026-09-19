@@ -128,7 +128,8 @@ commit
 - [x] Display concise parse, runtime, and validation errors as an overlay.
 - [x] Add orthographic and fixed camera modes through DSL words
 - [x] Support fixed-size frame capture for tests and agent inspection.
-- [ ] Make frame capture fully deterministic in the pinned ARM64 Linux/Xvfb capture environment; document visual-only portability across other drivers.
+- [x] Make frame capture fully deterministic in the pinned ARM64 Linux/Xvfb capture environment; document visual-only portability across other drivers.
+- [x] Add simple Lighting controls through DSL (sun position, intensity, etc)
 
 ## 6. Define scripts and projects
 
