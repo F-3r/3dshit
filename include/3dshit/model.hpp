@@ -71,6 +71,7 @@ struct Part {
     PartId id{};
     Primitive primitive{Primitive::Cube};
     std::string name{};
+    std::vector<std::string> group_path{};
     Transform transform{};
     Color color{};
 

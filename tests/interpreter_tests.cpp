@@ -263,7 +263,8 @@ validate
     assert(model.size() == 1);
     assert(result.output.size() == 4);
     assert(result.output[0].starts_with("cube wedge cylinder cone sphere plane "));
-    assert(result.output[0].ends_with("validate constant a-shape z-shape"));
+    assert(result.output[0].ends_with(
+        "validate constant group end-group a-shape z-shape"));
     assert(result.output[1] == "cube ( -- part ) Create a cube.");
     assert(result.output[2] == "a-shape ( user-defined )");
     assert(result.output[3] == "valid model: 1 part");
@@ -329,6 +330,62 @@ void rejects_invalid_constants_atomically() {
     check("1 constant cube", "cannot define constant 'cube'");
     check(": size 2 ; 1 constant size", "cannot define constant 'size'");
     check("1 constant size 2 constant size", "cannot define constant 'size'");
+}
+
+void evaluates_nested_part_groups() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+"robot" group
+  cube "body" name add
+  "arms" group
+    cube "left" name add
+    cube "right" name add
+  end-group
+end-group
+sphere "ungrouped" name add
+)", model);
+    assert(result.ok());
+    assert(model.size() == 4);
+    assert(model.parts()[0].group_path == std::vector<std::string>{"robot"});
+    assert(model.parts()[1].group_path ==
+           (std::vector<std::string>{"robot", "arms"}));
+    assert(model.parts()[2].group_path ==
+           (std::vector<std::string>{"robot", "arms"}));
+    assert(model.parts()[3].group_path.empty());
+
+    Part invalid_group;
+    invalid_group.group_path.emplace_back();
+    ModelDocument invalid_model;
+    invalid_model.add(std::move(invalid_group));
+    const auto diagnostics = invalid_model.validate();
+    assert(diagnostics.size() == 1);
+    assert(diagnostics[0].message == "group names must not be empty");
+}
+
+void rejects_invalid_or_unbounded_groups_atomically() {
+    ModelDocument model;
+    assert(evaluate("cube add", model));
+
+    const auto check = [&](std::string_view source, std::string_view message) {
+        const auto result = evaluate(source, model);
+        assert(!result);
+        assert(result.diagnostics.size() == 1);
+        assert(result.diagnostics[0].message == message);
+        assert(model.size() == 1);
+        assert(model.parts()[0].primitive == Primitive::Cube);
+    };
+    check("group", "'group' expects a name string");
+    check("\"\" group", "group name must not be empty");
+    check("end-group", "unexpected 'end-group'");
+    check("\"outer\" group cube add", "'group' is missing 'end-group'");
+
+    InterpreterLimits limits;
+    limits.max_group_depth = 1;
+    const auto too_deep = Interpreter(limits).evaluate(
+        "\"outer\" group \"inner\" group end-group end-group", model);
+    assert(!too_deep);
+    assert(too_deep.diagnostics[0].message == "group depth limit exceeded");
+    assert(model.size() == 1);
 }
 
 void reports_parse_and_stack_errors() {
@@ -411,7 +468,7 @@ void file_watcher_reloads_immediately() {
 }
 
 void complex_examples_evaluate() {
-    const auto check = [](const std::filesystem::path& path, std::size_t expected_parts) {
+    const auto load = [](const std::filesystem::path& path) {
         std::ifstream input(path);
         assert(input);
         const std::string source{std::istreambuf_iterator<char>(input),
@@ -425,6 +482,11 @@ void complex_examples_evaluate() {
             }
         }
         assert(result.ok());
+        return model;
+    };
+    const auto check = [&load](const std::filesystem::path& path,
+                               std::size_t expected_parts) {
+        const ModelDocument model = load(path);
         assert(model.size() == expected_parts);
     };
 
@@ -433,6 +495,50 @@ void complex_examples_evaluate() {
     check("examples/repetition-staircase.3dshit", 13);
     check("examples/starfighter.3dshit", 23);
     check("examples/spiral-tower.3dshit", 18);
+
+    const ModelDocument robot = load("examples/grouped-robot.3dshit");
+    assert(robot.size() == 6);
+    const std::vector<std::pair<std::string, std::vector<std::string>>>
+        expected_robot_parts{
+            {"torso", {"robot", "body"}},
+            {"head", {"robot", "body"}},
+            {"left-arm", {"robot", "arms"}},
+            {"right-arm", {"robot", "arms"}},
+            {"left-leg", {"robot", "legs"}},
+            {"right-leg", {"robot", "legs"}},
+        };
+    for (std::size_t index = 0; index < expected_robot_parts.size(); ++index) {
+        assert(robot.parts()[index].name == expected_robot_parts[index].first);
+        assert(robot.parts()[index].group_path == expected_robot_parts[index].second);
+    }
+
+    const ModelDocument constants = load("examples/constants-staircase.3dshit");
+    assert(constants.size() == 14);
+    const Part& base = constants.parts().front();
+    assert(base.name == "base");
+    assert(base.transform.scale == (Vec3{9.0F, 0.25F, 4.0F}));
+    assert(close(base.color.r, 23.0F / 255.0F));
+    assert(close(base.color.g, 32.0F / 255.0F));
+    assert(close(base.color.b, 51.0F / 255.0F));
+
+    const Part& first_step = constants.parts()[1];
+    assert(first_step.transform.position == (Vec3{-3.5F, 0.2F, -0.9F}));
+    assert(close(first_step.color.r, 56.0F / 255.0F));
+    assert(close(first_step.color.g, 189.0F / 255.0F));
+    assert(close(first_step.color.b, 248.0F / 255.0F));
+
+    const Part& last_step = constants.parts()[12];
+    assert(close(last_step.transform.position.x, 3.65F));
+    assert(close(last_step.transform.position.y, 3.28F));
+    assert(close(last_step.transform.position.z, 0.86F));
+    assert(close(last_step.transform.rotation.y, 33.0F));
+
+    const Part& goal = constants.parts().back();
+    assert(goal.name == "goal");
+    assert(goal.transform.position == (Vec3{3.65F, 3.6F, 0.86F}));
+    assert(close(goal.color.r, 251.0F / 255.0F));
+    assert(close(goal.color.g, 191.0F / 255.0F));
+    assert(close(goal.color.b, 36.0F / 255.0F));
 }
 
 } // namespace
@@ -452,6 +558,8 @@ int main() {
     supports_deterministic_introspection();
     evaluates_scoped_constants();
     rejects_invalid_constants_atomically();
+    evaluates_nested_part_groups();
+    rejects_invalid_or_unbounded_groups_atomically();
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();
     file_watcher_reloads_immediately();

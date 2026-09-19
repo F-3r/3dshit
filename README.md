@@ -68,6 +68,8 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `describe` | `( string -- )` | Emit the stack effect and description of a built-in, or identify a user-defined word. |
 | `validate` | `( -- )` | Validate parts added so far and emit a deterministic summary. |
 | `constant` | `( value -- )` | Bind a number or string to the following word name for this evaluation. |
+| `group` | `( string -- )` | Begin a named group; subsequently added parts record its nested group path. |
+| `end-group` | `( -- )` | End the innermost active group. |
 
 Transform order is translation, pivot translation, Z/Y/X rotation, scale, then inverse pivot translation. A zero pivot preserves the original behavior. For example, `cube 0 -0.5 0 pivot 0 0 45 rotation add` rotates a unit cube around the center of its bottom face.
 
@@ -112,6 +114,15 @@ positions, scales, and rotations of a small symmetrical monument.
 
 `examples/repetition-staircase.3dshit` combines `times`, `i`, and arithmetic to
 generate a rising sequence from a compact source file.
+
+`examples/constants-staircase.3dshit` gives the repeated layout and palette
+readable names, so changing a single constant reshapes or recolors the model.
+
+Group related parts with `"name" group ... end-group`. Groups may nest up to the
+configured group-depth limit. Each part records the active outer-to-inner group
+path when `add` commits it; grouping does not change transforms or rendering.
+Unmatched markers and empty names fail the complete evaluation atomically. See
+`examples/grouped-robot.3dshit` for a model organized into body and limb groups.
 
 ## Source and vendored dependency layout
 

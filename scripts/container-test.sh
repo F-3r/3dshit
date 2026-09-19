@@ -18,6 +18,7 @@ mkdir -p test-results
 rm -f test-results/hello.png
 
 make test-core
+make test-cli
 xvfb-run -a -s "-screen 0 1440x1000x24" \
     ./build/linux/3dshit render examples/hello.3dshit \
     --output test-results/hello.png

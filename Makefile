@@ -42,7 +42,7 @@ else
 CORE_CXX ?= clang++
 endif
 
-.PHONY: mac linux test-core test-headless clean check-source check-raylib check-macos check-linux check-core-toolchain
+.PHONY: mac linux test-core test-cli test-headless clean check-source check-raylib check-macos check-linux check-core-toolchain
 
 mac: check-macos check-source check-raylib $(MAC_BINARY)
 
@@ -52,6 +52,9 @@ test-core: check-core-toolchain
 	@test -n "$(CORE_TEST_SOURCES)" || { echo "error: no core tests found under tests/" >&2; exit 1; }
 	@$(MAKE) --no-print-directory $(CORE_TEST_BINARY)
 	@$(CORE_TEST_BINARY)
+
+test-cli: linux
+	@sh tests/inspect_json_test.sh $(LINUX_BINARY)
 
 test-headless: linux
 	@command -v xvfb-run >/dev/null 2>&1 || { echo "error: xvfb-run is required; use the container workflow" >&2; exit 1; }

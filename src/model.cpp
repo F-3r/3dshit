@@ -80,6 +80,12 @@ std::vector<ModelDiagnostic> ModelDocument::validate() const {
         if (part.id != expected_id++) {
             diagnostics.push_back({"part IDs are not contiguous and stable", i});
         }
+        for (const std::string& group_name : part.group_path) {
+            if (group_name.empty()) {
+                diagnostics.push_back({"group names must not be empty", i});
+                break;
+            }
+        }
         if (!finite_vec(part.transform.position) ||
             !finite_vec(part.transform.rotation) ||
             !finite_vec(part.transform.scale) ||

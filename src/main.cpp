@@ -69,6 +69,13 @@ void write_json_result(const threedshit::EvaluationResult& result,
             write_json_string(std::cout, threedshit::primitive_name(part.primitive));
             std::cout << ",\"name\":";
             write_json_string(std::cout, part.name);
+            std::cout << ",\"groupPath\":[";
+            for (std::size_t group_index = 0;
+                 group_index < part.group_path.size(); ++group_index) {
+                if (group_index != 0) std::cout << ',';
+                write_json_string(std::cout, part.group_path[group_index]);
+            }
+            std::cout << ']';
             std::cout << ",\"transform\":{\"position\":";
             write_vec3(std::cout, part.transform.position);
             std::cout << ",\"rotation\":";

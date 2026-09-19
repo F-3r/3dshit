@@ -51,6 +51,8 @@ enum class BuiltinWordId {
     Describe,
     Validate,
     Constant,
+    Group,
+    EndGroup,
 };
 
 struct BuiltinWord {
@@ -73,7 +75,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 27> words_{{
+    const std::array<BuiltinWord, 29> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -101,6 +103,8 @@ private:
         {"describe", "( string -- )", "Describe a built-in or user-defined word.", BuiltinWordId::Describe},
         {"validate", "( -- )", "Validate the model built so far.", BuiltinWordId::Validate},
         {"constant", "( value -- )", "Bind a number or string to the following word name.", BuiltinWordId::Constant},
+        {"group", "( string -- )", "Begin a named part group.", BuiltinWordId::Group},
+        {"end-group", "( -- )", "End the innermost part group.", BuiltinWordId::EndGroup},
     }};
 };
 
@@ -310,6 +314,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     using ConstantValue = std::variant<double, std::string>;
     std::unordered_map<std::string, ConstantValue> constants;
     std::vector<std::pair<std::size_t, std::size_t>> part_locations;
+    std::vector<std::string> group_path;
     std::vector<Value> stack;
     auto require_part = [&](const Token& token) -> Part* {
         if (stack.empty() || !std::holds_alternative<Part>(stack.back())) {
@@ -424,6 +429,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     if (candidate.size() >= limits_.max_parts) {
                         return fail(token, "part limit exceeded");
                     }
+                    part->group_path = group_path;
                     candidate.add(std::move(*part));
                     part_locations.emplace_back(token.line, token.column);
                     stack.pop_back();
@@ -598,6 +604,25 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     stack.pop_back();
                     break;
                 }
+                case BuiltinWordId::Group:
+                    if (stack.empty() || !std::holds_alternative<std::string>(stack.back())) {
+                        return fail(token, "'group' expects a name string");
+                    }
+                    if (std::get<std::string>(stack.back()).empty()) {
+                        return fail(token, "group name must not be empty");
+                    }
+                    if (group_path.size() >= limits_.max_group_depth) {
+                        return fail(token, "group depth limit exceeded");
+                    }
+                    group_path.push_back(std::move(std::get<std::string>(stack.back())));
+                    stack.pop_back();
+                    break;
+                case BuiltinWordId::EndGroup:
+                    if (group_path.empty()) {
+                        return fail(token, "unexpected 'end-group'");
+                    }
+                    group_path.pop_back();
+                    break;
                 }
             }
 
@@ -609,6 +634,14 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     };
 
     if (!execute(program, 0, program.size(), 0)) return result;
+
+    if (!group_path.empty()) {
+        const Token& end = program.empty()
+            ? Token{TokenKind::Word, "", 0, 1, 1}
+            : program.back();
+        fail(end, "'group' is missing 'end-group'");
+        return result;
+    }
 
     if (!stack.empty()) {
         const Token& end = program.empty()

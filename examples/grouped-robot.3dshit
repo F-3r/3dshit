@@ -1,0 +1,20 @@
+begin
+
+"robot" group
+  "body" group
+    cube "torso" name 0 1.8 0 position 1.4 1.8 0.7 scale "#2563eb" color add
+    sphere "head" name 0 3.3 0 position 0.75 0.75 0.75 scale "#fbbf24" color add
+  end-group
+
+  "arms" group
+    cube "left-arm" name -1.05 1.9 0 position 0.45 1.6 0.45 scale "#60a5fa" color add
+    cube "right-arm" name 1.05 1.9 0 position 0.45 1.6 0.45 scale "#60a5fa" color add
+  end-group
+
+  "legs" group
+    cube "left-leg" name -0.45 0.2 0 position 0.55 1.6 0.6 scale "#1e3a8a" color add
+    cube "right-leg" name 0.45 0.2 0 position 0.55 1.6 0.6 scale "#1e3a8a" color add
+  end-group
+end-group
+
+commit

@@ -1,0 +1,38 @@
+\ A rising walkway whose layout and palette are controlled by constants.
+12 constant step-count
+0.65 constant step-spacing
+0.28 constant step-rise
+0.16 constant step-drift
+"#38bdf8" constant step-color
+"#172033" constant base-color
+"#fbbf24" constant marker-color
+
+begin
+
+plane
+  "base" name
+  0 -0.18 0 position
+  9 0.25 4 scale
+  base-color color
+add
+
+step-count times
+  cube
+    i step-spacing * 3.5 -
+    i step-rise * 0.2 +
+    i step-drift * 0.9 -
+    position
+    0 i 3 * 0 rotation
+    0.5 0.22 0.9 scale
+    step-color color
+  add
+end
+
+sphere
+  "goal" name
+  3.65 3.6 0.86 position
+  0.45 0.45 0.45 scale
+  marker-color color
+add
+
+commit

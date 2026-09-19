@@ -67,7 +67,9 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 - [x] Add reusable `: name ... ;` definitions.
 - [x] Add numeric arithmetic with `+`, `-`, `*`, and `/`.
 - [x] Add bounded repetition with `times`, `i`, and `end`.
-- [ ] Add grouping, constants, and additional basic control flow.
+- [x] Add grouping.
+- [x] Add immutable per-evaluation constants.
+- [ ] Add additional basic control flow.
 - [x] Add `words`, `describe`, and `validate` introspection words.
 - [ ] Version the language and reject incompatible scripts clearly.
 

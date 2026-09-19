@@ -35,12 +35,27 @@ Run these first:
 
 ```sh
 git status --short --branch
-make test-core
 make mac
-./build/mac/3dshit
 ```
 
-On Linux or in the toolchain container:
+Then run the renderer checks in the Linux container as required below.
+
+## **MANDATORY: renderer tests and captures use Linux/Xvfb**
+
+**Always run automated testing and artifact capture in the ARM64 Linux
+container. Any renderer test, PNG screenshot capture, or MP4 recording must run
+under Xvfb inside that container. Never launch the native macOS renderer for
+testing or artifact capture.** The native macOS target may be compiled with
+`make mac`, but it is only for a human-run interactive preview.
+
+This rule applies even when working on macOS and even when a native binary is
+already available. Rebuild `3dshit-test:local` from the current source, run it
+with the hardened container options documented below, and verify the resulting
+artifact from `test-results/`.
+
+For the standard renderer test, invoke `make test-headless` **inside the ARM64
+Linux container**. Running this target directly on a host Linux installation
+does not satisfy the project test policy:
 
 ```sh
 make test-headless
@@ -48,8 +63,9 @@ make test-headless
 
 ## Linux/Xvfb screenshots
 
-Use the ARM64 Linux container for reproducible headless captures. Rebuild the
-application image offline so it contains the current source:
+**The ARM64 Linux container is the only supported environment for automated
+screenshots.** Rebuild the application image offline so it contains the current
+source:
 
 ```sh
 docker buildx build --platform linux/arm64 \
