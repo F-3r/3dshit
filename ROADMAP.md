@@ -146,7 +146,7 @@ commit
 - [ ] Export OBJ as the first simple interchange format.
 - [ ] Export GLB/glTF while preserving flat colors and transforms.
 - [x] Export PNG previews at the viewport's fixed dimensions.
-- [ ] Add configurable PNG dimensions and transparency.
+- [x] Add configurable PNG dimensions and transparency.
 - [ ] Optionally combine repeated geometry during export.
 - [ ] Add export-scale and coordinate-system flags.
 - [ ] Verify exported models in at least two independent viewers.

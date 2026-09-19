@@ -1,6 +1,7 @@
 #include "3dshit/interpreter.hpp"
 #include "3dshit/live_app.hpp"
 
+#include <charconv>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -15,9 +16,22 @@ namespace {
 int usage() {
     std::cerr << "usage: 3dshit live FILE\n"
                  "       3dshit inspect FILE [--json]\n"
-                 "       3dshit render FILE --output OUTPUT.png\n"
-                 "       3dshit --once FILE --screenshot OUTPUT\n";
+                 "       3dshit render FILE --output OUTPUT.png [--width PIXELS] [--height PIXELS] [--transparent]\n"
+                 "       3dshit --once FILE --screenshot OUTPUT.png [--width PIXELS] [--height PIXELS] [--transparent]\n";
     return 2;
+}
+
+bool parse_dimension(std::string_view text, int& dimension) {
+    if (text.empty()) return false;
+    int parsed = 0;
+    const auto parsed_result = std::from_chars(text.data(), text.data() + text.size(), parsed);
+    if (parsed_result.ec != std::errc{} || parsed_result.ptr != text.data() + text.size() ||
+        parsed < threedshit::kMinimumViewportDimension ||
+        parsed > threedshit::kMaximumViewportDimension) {
+        return false;
+    }
+    dimension = parsed;
+    return true;
 }
 
 void write_json_string(std::ostream& output, std::string_view value) {
@@ -159,6 +173,106 @@ int inspect(const char* path, bool json) {
     return 0;
 }
 
+int render(int argc, char** argv) {
+    using threedshit::LiveAppOptions;
+    LiveAppOptions options;
+    options.once = true;
+    options.source_path = argv[2];
+    bool output_seen = false;
+    for (int index = 3; index < argc; ++index) {
+        const std::string_view argument = argv[index];
+        if (argument == "--output" || argument == "--width" || argument == "--height") {
+            if (index + 1 >= argc) {
+                std::cerr << "3dshit: " << argument << " requires a value\n";
+                return 2;
+            }
+            const std::string_view value = argv[++index];
+            if (argument == "--output") {
+                if (output_seen) {
+                    std::cerr << "3dshit: --output may be specified only once\n";
+                    return 2;
+                }
+                options.screenshot_path = value;
+                output_seen = true;
+                continue;
+            }
+            int& dimension = argument == "--width" ? options.width : options.height;
+            if (!parse_dimension(value, dimension)) {
+                std::cerr << "3dshit: " << argument << " expects an integer in ["
+                          << threedshit::kMinimumViewportDimension << ','
+                          << threedshit::kMaximumViewportDimension << "]\n";
+                return 2;
+            }
+            continue;
+        }
+        if (argument == "--transparent") {
+            if (options.transparent) {
+                std::cerr << "3dshit: --transparent may be specified only once\n";
+                return 2;
+            }
+            options.transparent = true;
+            continue;
+        }
+        std::cerr << "3dshit: unknown render option '" << argument << "'\n";
+        return 2;
+    }
+    if (!output_seen) {
+        std::cerr << "3dshit: render requires --output OUTPUT.png\n";
+        return 2;
+    }
+    return threedshit::run_live_app(options);
+}
+
+int once(int argc, char** argv) {
+    using threedshit::LiveAppOptions;
+    LiveAppOptions options;
+    options.once = true;
+    options.source_path = argv[2];
+    bool screenshot_seen = false;
+    for (int index = 3; index < argc; ++index) {
+        const std::string_view argument = argv[index];
+        if (argument == "--screenshot" || argument == "--width" || argument == "--height") {
+            if (index + 1 >= argc) {
+                std::cerr << "3dshit: " << argument << " requires a value\n";
+                return 2;
+            }
+            const std::string_view value = argv[++index];
+            if (argument == "--screenshot") {
+                if (screenshot_seen) {
+                    std::cerr << "3dshit: --screenshot may be specified only once\n";
+                    return 2;
+                }
+                options.screenshot_path = value;
+                screenshot_seen = true;
+                continue;
+            }
+            int& dimension = argument == "--width" ? options.width : options.height;
+            if (!parse_dimension(value, dimension)) {
+                std::cerr << "3dshit: " << argument << " expects an integer in ["
+                          << threedshit::kMinimumViewportDimension << ','
+                          << threedshit::kMaximumViewportDimension << "]\n";
+                return 2;
+            }
+            continue;
+        }
+        if (argument == "--transparent") {
+            if (options.transparent) {
+                std::cerr << "3dshit: --transparent may be specified only once\n";
+                return 2;
+            }
+            options.transparent = true;
+            continue;
+        }
+        std::cerr << "3dshit: unknown --once option '" << argument << "'\n";
+        return 2;
+    }
+    if (!screenshot_seen) {
+        std::cerr << "3dshit: --once requires --screenshot OUTPUT.png\n";
+        return 2;
+    }
+    return threedshit::run_live_app(options);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -175,21 +289,11 @@ int main(int argc, char** argv) {
         std::string_view(argv[3]) == "--json") {
         return inspect(argv[2], true);
     }
-    if (argc == 5 && std::string_view(argv[1]) == "--once" &&
-        std::string_view(argv[3]) == "--screenshot") {
-        LiveAppOptions options;
-        options.once = true;
-        options.source_path = argv[2];
-        options.screenshot_path = argv[4];
-        return threedshit::run_live_app(options);
+    if (argc >= 3 && std::string_view(argv[1]) == "--once") {
+        return once(argc, argv);
     }
-    if (argc == 5 && std::string_view(argv[1]) == "render" &&
-        std::string_view(argv[3]) == "--output") {
-        LiveAppOptions options;
-        options.once = true;
-        options.source_path = argv[2];
-        options.screenshot_path = argv[4];
-        return threedshit::run_live_app(options);
+    if (argc >= 3 && std::string_view(argv[1]) == "render") {
+        return render(argc, argv);
     }
     return usage();
 }

@@ -155,27 +155,37 @@ Camera3D fixed_camera(ViewportCameraMode mode) {
     return camera;
 }
 
-void draw_viewport_frame(const ModelDocument& model, const Camera3D& camera,
-                         bool orbiting, const ViewportLighting& lighting,
-                         const std::string& error) {
-    BeginDrawing();
-    ClearBackground(::Color{24, 27, 32, 255});
+void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
+                            bool orbiting, const ViewportLighting& lighting,
+                            const std::string& error, bool transparent) {
+    ClearBackground(transparent ? ::Color{0, 0, 0, 0} : ::Color{24, 27, 32, 255});
     BeginMode3D(camera);
-    DrawGrid(20, 1.0F);
-    DrawLine3D({}, {2.0F, 0.0F, 0.0F}, ::Color{230, 41, 55, 255});
-    DrawLine3D({}, {0.0F, 2.0F, 0.0F}, ::Color{0, 228, 48, 255});
-    DrawLine3D({}, {0.0F, 0.0F, 2.0F}, ::Color{0, 121, 241, 255});
-    const ::Vector3 sun_origin{0.0F, 0.75F, 0.0F};
-    const ::Vector3 sun_tip{sun_origin.x + lighting.direction.x * 2.5F,
-                            sun_origin.y + lighting.direction.y * 2.5F,
-                            sun_origin.z + lighting.direction.z * 2.5F};
-    DrawLine3D(sun_origin, sun_tip, ::Color{255, 220, 90, 220});
-    DrawSphere(sun_tip, 0.12F, ::Color{255, 220, 90, 255});
+    if (!transparent) {
+        DrawGrid(20, 1.0F);
+        DrawLine3D({}, {2.0F, 0.0F, 0.0F}, ::Color{230, 41, 55, 255});
+        DrawLine3D({}, {0.0F, 2.0F, 0.0F}, ::Color{0, 228, 48, 255});
+        DrawLine3D({}, {0.0F, 0.0F, 2.0F}, ::Color{0, 121, 241, 255});
+        const ::Vector3 sun_origin{0.0F, 0.75F, 0.0F};
+        const ::Vector3 sun_tip{sun_origin.x + lighting.direction.x * 2.5F,
+                                sun_origin.y + lighting.direction.y * 2.5F,
+                                sun_origin.z + lighting.direction.z * 2.5F};
+        DrawLine3D(sun_origin, sun_tip, ::Color{255, 220, 90, 220});
+        DrawSphere(sun_tip, 0.12F, ::Color{255, 220, 90, 255});
+    }
     for (const Part& part : model.parts()) draw_part(part, lighting);
     EndMode3D();
-    DrawText(orbiting ? "drag: orbit   wheel: zoom" : "fixed camera", 12, 10, 16,
-             ::Color{190, 196, 205, 255});
-    draw_error_overlay(error);
+    if (!transparent) {
+        DrawText(orbiting ? "drag: orbit   wheel: zoom" : "fixed camera", 12, 10, 16,
+                 ::Color{190, 196, 205, 255});
+        draw_error_overlay(error);
+    }
+}
+
+void draw_viewport_frame(const ModelDocument& model, const Camera3D& camera,
+                         bool orbiting, const ViewportLighting& lighting,
+                         const std::string& error, bool transparent) {
+    BeginDrawing();
+    draw_viewport_contents(model, camera, orbiting, lighting, error, transparent);
     EndDrawing();
 }
 
@@ -220,7 +230,9 @@ int run_capture(const LiveAppOptions& options) {
     std::fprintf(stderr, "CAPTURE: source evaluated (%zu parts)\n", model.size());
 
     // Capture owns no watcher or worker and never polls window, keyboard, or mouse
-    // state. Its complete input is the single source snapshot above.
+    // state. Its complete input is the single source snapshot above. A render
+    // texture is used for every capture so --transparent reads the RGBA texture
+    // itself instead of the window framebuffer, whose alpha is driver-dependent.
     InitWindow(options.width, options.height, "3dshit render");
     if (!IsWindowReady()) {
         std::fprintf(stderr, "CAPTURE: window initialization failed\n");
@@ -228,16 +240,38 @@ int run_capture(const LiveAppOptions& options) {
     }
     const Camera3D camera = fixed_camera(*result.camera_mode);
     const ViewportLighting lighting = *result.lighting;
+    RenderTexture2D target = LoadRenderTexture(options.width, options.height);
+    if (!IsRenderTextureValid(target)) {
+        std::fprintf(stderr, "CAPTURE: render target initialization failed\n");
+        CloseWindow();
+        return 1;
+    }
     for (int frame = 1; frame <= 2; ++frame) {
-        draw_viewport_frame(model, camera, false, lighting, {});
+        BeginTextureMode(target);
+        draw_viewport_contents(model, camera, false, lighting, {}, options.transparent);
+        EndTextureMode();
         std::fprintf(stderr, "CAPTURE: deterministic frame %d/2\n", frame);
     }
 
-    Image image = LoadImageFromScreen();
+    Image image = LoadImageFromTexture(target.texture);
     const bool loaded = image.data != nullptr && image.width == options.width &&
                         image.height == options.height;
+    if (loaded && !options.transparent) {
+        // Some software framebuffer paths leave unused alpha bits undefined
+        // even after an opaque clear. The non-transparent capture contract is
+        // an opaque PNG, so normalize the RGBA export explicitly. Transparent
+        // captures retain the render texture's mixed alpha values.
+        auto* pixels = static_cast<unsigned char*>(image.data);
+        const std::size_t pixel_count = static_cast<std::size_t>(image.width) *
+                                         static_cast<std::size_t>(image.height);
+        for (std::size_t index = 0; index < pixel_count; ++index) {
+            pixels[index * 4U + 3U] = 255;
+        }
+    }
+    if (loaded) ImageFlipVertical(&image);
     const bool exported = loaded && ExportImage(image, options.screenshot_path->string().c_str());
     if (image.data != nullptr) UnloadImage(image);
+    UnloadRenderTexture(target);
     CloseWindow();
     if (!exported) {
         std::fprintf(stderr, "CAPTURE: export failed: %s\n",
@@ -252,7 +286,15 @@ int run_capture(const LiveAppOptions& options) {
 }  // namespace
 
 int run_live_app(const LiveAppOptions& options) {
-    if (options.source_path.empty() || options.width <= 0 || options.height <= 0) return 2;
+    if (options.source_path.empty() ||
+        options.width < kMinimumViewportDimension ||
+        options.width > kMaximumViewportDimension ||
+        options.height < kMinimumViewportDimension ||
+        options.height > kMaximumViewportDimension) {
+        std::fprintf(stderr, "3dshit: viewport dimensions must be in [%d,%d]\n",
+                     kMinimumViewportDimension, kMaximumViewportDimension);
+        return 2;
+    }
     if (options.once) return run_capture(options);
 
     InitWindow(options.width, options.height, "3dshit live");
@@ -324,7 +366,7 @@ int run_live_app(const LiveAppOptions& options) {
 
         const bool orbiting = viewport_camera_is_orbiting(camera_mode);
         if (orbiting) update_orbit(camera, yaw, pitch, distance);
-        draw_viewport_frame(model, camera, orbiting, lighting, error);
+        draw_viewport_frame(model, camera, orbiting, lighting, error, options.transparent);
     }
 
     CloseWindow();

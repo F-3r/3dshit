@@ -5,12 +5,16 @@
 
 namespace threedshit {
 
+inline constexpr int kMinimumViewportDimension = 16;
+inline constexpr int kMaximumViewportDimension = 4096;
+
 struct LiveAppOptions {
     std::filesystem::path source_path;
     std::optional<std::filesystem::path> screenshot_path;
     bool once = false;
     int width = 1280;
     int height = 720;
+    bool transparent = false;
 };
 
 // Runs the raylib viewport. Returns 0 after a successful session/capture, 1

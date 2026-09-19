@@ -55,6 +55,7 @@ test-core: check-core-toolchain
 
 test-cli: linux
 	@sh tests/inspect_json_test.sh $(LINUX_BINARY)
+	@sh tests/render_options_test.sh $(LINUX_BINARY)
 
 test-headless: linux
 	@command -v xvfb-run >/dev/null 2>&1 || { echo "error: xvfb-run is required; use the container workflow" >&2; exit 1; }

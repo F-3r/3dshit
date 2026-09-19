@@ -264,6 +264,21 @@ must end in lowercase `.png`, its parent directory must already exist, and an
 existing file is overwritten. Read, evaluation, screen-capture, and export
 failures return nonzero.
 
+The capture size defaults to 1280x720. `--width PIXELS` and `--height PIXELS`
+accept dimensions from 16 through 4096; invalid values fail before a window is
+created. Use `--transparent` to omit the preview grid, axes, sun marker, and
+overlay while preserving the model's alpha in the PNG background. For example:
+
+```sh
+3dshit render examples/lighting-study.3dshit \
+  --output preview.png --width 1024 --height 768 --transparent
+```
+
+The compatibility form `3dshit --once FILE --screenshot OUTPUT.png` accepts
+the same `--width`, `--height`, and `--transparent` options. Both forms render
+into an RGBA target before export, so transparent captures contain zero-alpha
+background pixels while the model remains visible.
+
 `make test-deterministic-capture` is intended for the pinned ARM64 Linux image,
 not as host-platform enforcement. There it forces Mesa software rendering under
 Xvfb and proves that two 1280x720 RGBA captures are byte-identical, opaque,

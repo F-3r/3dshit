@@ -45,6 +45,11 @@ container and Xvfb workflow documented in `AGENTS.md`.
   report and exact ordered two-frame/export trace.
 - `deterministic-capture.sha256`: hashes for the PNG, inspection, and both
   independently rendered PNG runs.
+- `png-options-transparent.png`: the seven-part lighting example rendered at
+  640x360 with `--transparent`; its alpha channel contains both zero-alpha
+  background pixels and nonzero model pixels.
+- `png-options-transparent.inspect.json`: the corresponding in-container
+  inspection of the seven-part lighting example.
 
 ## Deterministic one-shot capture
 
@@ -78,13 +83,32 @@ directory. The exact image manifest and artifact hashes are recorded below.
 Final deterministic-capture provenance:
 
 ```text
-image: sha256:2643a1ee6494cf2f6c43abb48a794d41b018ed1ecb18c417e91b7ff33f91d66e
-deterministic-capture.png: c0ec6f1cd4abd10492ffd16e53752b416ba3f2454e06100afaa51df7fcc0966e
+image: sha256:f7460374501928f3c7d1831c3761247c41369891ab1166587fe287af1f9813e2
+deterministic-capture.png: 2c118a0f1d02628dc32efb1fb891d9409a747f79c88b3177a401e7d9e285df90
 deterministic-capture.inspect.json: e29d34dbd78862105fd8f240afe29cd46a2e1e97febcdbcf9b4a35b9344a5829
-deterministic-capture.log: 33383a88de60f8f8c0b1fe66ef686784849eaa22f4a17e8d40568d4371cb9026
-deterministic-capture.sha256: ee0d360eb035827628cc60e8e99c107b168210d16f213f1d14171979f6e52a01
-run-1 PNG: c0ec6f1cd4abd10492ffd16e53752b416ba3f2454e06100afaa51df7fcc0966e
-run-2 PNG: c0ec6f1cd4abd10492ffd16e53752b416ba3f2454e06100afaa51df7fcc0966e
+deterministic-capture.log: a1ff905334e6008da8c1204c6535832f98c3d74973c935571a32ec20b22fad64
+deterministic-capture.sha256: 39b78c6d4efee7174535d061d47e5dd69a82232b5ab6d552c7c3f79dca08ccc5
+run-1 PNG: 2c118a0f1d02628dc32efb1fb891d9409a747f79c88b3177a401e7d9e285df90
+run-2 PNG: 2c118a0f1d02628dc32efb1fb891d9409a747f79c88b3177a401e7d9e285df90
+```
+
+The PNG-options evidence was produced from the same image with the hardened
+Xvfb workflow:
+
+```sh
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+  ./build/linux/3dshit render examples/lighting-study.3dshit \
+  --output test-results/png-options-transparent.png \
+  --width 640 --height 360 --transparent
+./build/linux/3dshit inspect examples/lighting-study.3dshit --json \
+  > test-results/png-options-transparent.inspect.json
+```
+
+SHA-256 digests:
+
+```text
+51d41dc3a3040ccfc4699d56aa8b68c3cd01ba964c19f9341bc3658ffcf6ac0f  png-options-transparent.png
+4f56dd93fb2576c69b95817059d17784c148013b39419b5e011188d9d935c724  png-options-transparent.inspect.json
 ```
 
 The versioned-signal artifacts were produced from image
