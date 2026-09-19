@@ -726,6 +726,13 @@ void enforces_limits_and_validation() {
     assert(!duplicated);
     assert(duplicated.diagnostics[0].message == "stack limit exceeded");
 
+    InterpreterLimits source_limits;
+    source_limits.max_source_bytes = 4;
+    const auto too_large = Interpreter(source_limits).evaluate("cube add", model);
+    assert(!too_large);
+    assert(too_large.diagnostics.size() == 1);
+    assert(too_large.diagnostics[0].message == "source limit exceeded");
+
     Part invalid_pivot;
     invalid_pivot.transform.pivot.x = std::numeric_limits<float>::infinity();
     ModelDocument invalid_model;
@@ -733,6 +740,20 @@ void enforces_limits_and_validation() {
     const auto diagnostics = invalid_model.validate();
     assert(diagnostics.size() == 1);
     assert(diagnostics[0].message == "transform contains a non-finite value");
+}
+
+void cancellation_is_atomic() {
+    ModelDocument model;
+    assert(evaluate("cube add", model));
+
+    CancellationToken cancellation;
+    cancellation.request_cancel();
+    const auto result = Interpreter{}.evaluate("sphere add", model, cancellation);
+    assert(!result);
+    assert(result.diagnostics.size() == 1);
+    assert(result.diagnostics[0].message == "evaluation cancelled");
+    assert(model.size() == 1);
+    assert(model.parts().front().primitive == Primitive::Cube);
 }
 
 void file_watcher_reloads_immediately() {
@@ -950,6 +971,7 @@ int main() {
     rejects_invalid_or_unbounded_groups_atomically();
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();
+    cancellation_is_atomic();
     file_watcher_reloads_immediately();
     evaluation_worker_tests();
     complex_examples_evaluate();

@@ -1,6 +1,7 @@
 #include "3dshit/evaluation_worker.hpp"
 #include "3dshit/file_watcher.hpp"
 
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <condition_variable>
@@ -85,6 +86,12 @@ std::optional<CompletedEvaluation> wait_for_completion(EvaluationWorker& worker)
 } // namespace
 
 void evaluation_worker_tests() {
+    // The cancellation-aware callback must not make the formerly valid null
+    // callback spelling ambiguous.
+    {
+        EvaluationWorker worker(nullptr);
+    }
+
     {
         EvaluationWorker worker;
         const auto generation = worker.submit("camera-fixed-orthographic sphere add");
@@ -95,6 +102,31 @@ void evaluation_worker_tests() {
         assert(completed->model.size() == 1);
         assert(completed->model.parts().front().primitive == Primitive::Sphere);
         assert(!worker.poll());
+    }
+
+    // The default worker uses the cancellable Interpreter path. A genuinely
+    // long bounded evaluation is cancelled after it starts; its private
+    // candidate never becomes visible, and the previously displayed model is
+    // unchanged while the newer generation wins the handoff.
+    {
+        std::string long_source = "4096 times ";
+        for (int index = 0; index < 8; ++index) long_source += "words ";
+        long_source += "end";
+
+        EvaluationWorker worker;
+        ModelDocument displayed;
+        assert(evaluate("cube add", displayed));
+        const auto long_generation = worker.submit(std::move(long_source));
+        assert(eventually([&] { return worker.has_active(); }));
+        const auto newest = worker.submit("sphere add");
+        assert(newest > long_generation);
+        const auto completed = wait_for_completion(worker);
+        assert(completed->generation == newest);
+        assert(completed->result.ok());
+        assert(completed->model.size() == 1);
+        assert(completed->model.parts().front().primitive == Primitive::Sphere);
+        assert(displayed.size() == 1);
+        assert(displayed.parts().front().primitive == Primitive::Cube);
     }
 
     // Multiple pending edits coalesce: after the active request, only the
@@ -189,21 +221,72 @@ void evaluation_worker_tests() {
         assert(!worker.poll());
     }
 
-    // Shutdown clears pending work, then joins the one evaluation already in
-    // flight. It does not claim to cooperatively cancel that active call.
+    // A newer submission requests cancellation from the active evaluator.
+    // The cancelled completion is never exposed; only the newest generation
+    // can be committed by the caller.
     {
-        Gate gate;
+        std::atomic<bool> started = false;
+        std::atomic<bool> cancelled = false;
+        EvaluationWorker worker(EvaluationWorker::EvaluateWithCancellation{
+            [&](std::string_view source, ModelDocument& model,
+                const CancellationToken& cancellation) {
+                if (source == "cancel-me") {
+                    started.store(true, std::memory_order_release);
+                    while (!cancellation.is_cancelled()) std::this_thread::yield();
+                    cancelled.store(true, std::memory_order_release);
+                    return evaluate("cube add", model);
+                }
+                return evaluate(source, model);
+            }});
+        (void)worker.submit("cancel-me");
+        assert(eventually([&] { return started.load(std::memory_order_acquire); }));
+        const auto newest = worker.submit("sphere add");
+        assert(eventually([&] { return cancelled.load(std::memory_order_acquire); }));
+        const auto completed = wait_for_completion(worker);
+        assert(completed->generation == newest);
+        assert(completed->result.ok());
+        assert(completed->model.size() == 1);
+        assert(completed->model.parts().front().primitive == Primitive::Sphere);
+    }
+
+    // Invalidation also cancels active work, and leaves no stale result to
+    // poll after the watcher has observed a read failure.
+    {
+        std::atomic<bool> started = false;
+        std::atomic<bool> cancelled = false;
+        EvaluationWorker worker(EvaluationWorker::EvaluateWithCancellation{
+            [&](std::string_view, ModelDocument& model,
+                const CancellationToken& cancellation) {
+                started.store(true, std::memory_order_release);
+                while (!cancellation.is_cancelled()) std::this_thread::yield();
+                cancelled.store(true, std::memory_order_release);
+                return evaluate("cube add", model);
+            }});
+        const auto submitted = worker.submit("active");
+        assert(eventually([&] { return started.load(std::memory_order_acquire); }));
+        const auto invalidated = worker.invalidate();
+        assert(invalidated > submitted);
+        assert(eventually([&] { return cancelled.load(std::memory_order_acquire); }));
+        assert(!worker.poll());
+    }
+
+    // Shutdown requests cancellation from the one evaluation already in
+    // flight before joining the worker thread.
+    {
+        std::atomic<bool> started = false;
+        std::atomic<bool> cancelled = false;
         auto worker = std::make_unique<EvaluationWorker>(
-            [&](std::string_view source, ModelDocument& model) {
-                return gate.evaluate_source(source, model);
-            });
-        (void)worker->submit("cube add");
-        gate.wait_for_first();
-        (void)worker->submit("sphere add");
-        std::thread releaser([&] { gate.release(); });
+            EvaluationWorker::EvaluateWithCancellation{
+                [&](std::string_view, ModelDocument& model,
+                    const CancellationToken& cancellation) {
+                    started.store(true, std::memory_order_release);
+                    while (!cancellation.is_cancelled()) std::this_thread::yield();
+                    cancelled.store(true, std::memory_order_release);
+                    return evaluate("cube add", model);
+                }});
+        (void)worker->submit("active");
+        assert(eventually([&] { return started.load(std::memory_order_acquire); }));
         worker.reset();
-        releaser.join();
-        std::lock_guard lock(gate.mutex);
-        assert((gate.evaluated == std::vector<std::string>{"cube add"}));
+        assert(cancelled.load(std::memory_order_acquire));
     }
 }

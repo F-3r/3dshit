@@ -208,12 +208,22 @@ Unmatched markers and empty names fail the complete evaluation atomically. See
 ## Bounded adversarial inputs
 
 The interpreter rejects malformed or hostile input deterministically before it
-can replace the last valid model. Tokenization, stack growth, strings,
+can replace the last valid model. Source bytes, tokenization, stack growth, strings,
 instructions, recursive calls, repetition, groups, conditionals, and model
 parts each have explicit bounds; malformed nesting, invalid declarations,
 unsupported escapes, out-of-range numbers, and unknown words produce one
 source-located diagnostic. The complete failure leaves the caller's document
 unchanged, including when a private candidate had already built parts.
+
+Live evaluation is cooperatively cancellable. `EvaluationWorker` requests
+cancellation from the active `Interpreter` evaluation when a newer source is
+submitted, a watched file becomes invalid, or the worker shuts down. The
+interpreter checks the shared `CancellationToken` during tokenization,
+preflight, control-flow execution, and before the atomic model swap; a
+cancelled evaluation produces a diagnostic and never replaces the last valid
+model. Existing two-argument custom evaluator callbacks remain supported, while
+agent integrations that need cancellation can use the three-argument
+`EvaluateWithCancellation` callback.
 
 Run the focused suite with `make test-adversarial`. It has a portable
 five-second process timeout on macOS and Linux and reads the representative

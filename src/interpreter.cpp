@@ -147,11 +147,21 @@ bool is_space(char c) {
 
 std::optional<std::vector<Token>> tokenize(std::string_view source,
                                            const InterpreterLimits& limits,
+                                           const CancellationToken& cancellation,
                                            Diagnostic& error) {
     std::vector<Token> tokens;
     std::size_t i = 0;
     std::size_t line = 1;
     std::size_t column = 1;
+
+    if (cancellation.is_cancelled()) {
+        error = {1, 1, "evaluation cancelled"};
+        return std::nullopt;
+    }
+    if (source.size() > limits.max_source_bytes) {
+        error = {1, 1, "source limit exceeded"};
+        return std::nullopt;
+    }
 
     auto advance = [&] {
         if (source[i] == '\n') {
@@ -172,6 +182,10 @@ std::optional<std::vector<Token>> tokenize(std::string_view source,
     };
 
     while (i < source.size()) {
+        if (cancellation.is_cancelled()) {
+            error = {line, column, "evaluation cancelled"};
+            return std::nullopt;
+        }
         if (is_space(source[i])) {
             advance();
             continue;
@@ -179,7 +193,13 @@ std::optional<std::vector<Token>> tokenize(std::string_view source,
         // Forth-style backslash comments, shell-style comments, and // comments.
         if (source[i] == '\\' || source[i] == '#' ||
             (source[i] == '/' && i + 1 < source.size() && source[i + 1] == '/')) {
-            while (i < source.size() && source[i] != '\n') advance();
+            while (i < source.size() && source[i] != '\n') {
+                if (cancellation.is_cancelled()) {
+                    error = {line, column, "evaluation cancelled"};
+                    return std::nullopt;
+                }
+                advance();
+            }
             continue;
         }
 
@@ -190,6 +210,10 @@ std::optional<std::vector<Token>> tokenize(std::string_view source,
             std::string value;
             bool closed = false;
             while (i < source.size()) {
+                if (cancellation.is_cancelled()) {
+                    error = {line, column, "evaluation cancelled"};
+                    return std::nullopt;
+                }
                 if (source[i] == '"') {
                     advance();
                     closed = true;
@@ -232,8 +256,16 @@ std::optional<std::vector<Token>> tokenize(std::string_view source,
         const std::size_t start = i;
         while (i < source.size() && !is_space(source[i]) && source[i] != '"' &&
                source[i] != '\\' && source[i] != '#') {
+            if (cancellation.is_cancelled()) {
+                error = {line, column, "evaluation cancelled"};
+                return std::nullopt;
+            }
             if (source[i] == '/' && i + 1 < source.size() && source[i + 1] == '/') break;
             advance();
+        }
+        if (cancellation.is_cancelled()) {
+            error = {line, column, "evaluation cancelled"};
+            return std::nullopt;
         }
         if (start == i) continue;
         std::string text(source.substr(start, i - start));
@@ -273,6 +305,17 @@ std::optional<Color> parse_hex_color(const std::string& text) {
 
 } // namespace
 
+CancellationToken::CancellationToken()
+    : requested_(std::make_shared<std::atomic_bool>(false)) {}
+
+void CancellationToken::request_cancel() const noexcept {
+    requested_->store(true, std::memory_order_relaxed);
+}
+
+bool CancellationToken::is_cancelled() const noexcept {
+    return requested_->load(std::memory_order_relaxed);
+}
+
 Interpreter::Interpreter(InterpreterLimits limits) : limits_(limits) {}
 
 std::string_view viewport_camera_mode_name(ViewportCameraMode mode) noexcept {
@@ -288,9 +331,14 @@ std::string_view viewport_camera_mode_name(ViewportCameraMode mode) noexcept {
 const InterpreterLimits& Interpreter::limits() const noexcept { return limits_; }
 
 EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& output) const {
+    return evaluate(source, output, CancellationToken{});
+}
+
+EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& output,
+                                       const CancellationToken& cancellation) const {
     EvaluationResult result;
     Diagnostic token_error;
-    auto token_list = tokenize(source, limits_, token_error);
+    auto token_list = tokenize(source, limits_, cancellation, token_error);
     if (!token_list) {
         result.diagnostics.push_back(std::move(token_error));
         return result;
@@ -299,6 +347,11 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     auto fail = [&](const Token& token, std::string message) {
         result.diagnostics.push_back({token.line, token.column, std::move(message)});
         return false;
+    };
+    auto fail_if_cancelled = [&](const Token& token) {
+        if (!cancellation.is_cancelled()) return false;
+        fail(token, "evaluation cancelled");
+        return true;
     };
 
     // Classify syntactic data and precompute every control boundary before
@@ -320,6 +373,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         bool expect_constant_name = false;
         for (std::size_t index = 0; index < prepared.tokens.size(); ++index) {
             const Token& token = prepared.tokens[index];
+            if (fail_if_cancelled(token)) return std::nullopt;
             if (expect_constant_name) {
                 if (token.kind == TokenKind::Word) {
                     prepared.roles[index] = TokenRole::ConstantName;
@@ -334,6 +388,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         std::vector<Block> open;
         for (std::size_t index = 0; index < prepared.tokens.size(); ++index) {
             const Token& token = prepared.tokens[index];
+            if (fail_if_cancelled(token)) return std::nullopt;
             if (token.kind != TokenKind::Word) continue;
             if (prepared.roles[index] != TokenRole::Executable) continue;
             if (token.text == "if") {
@@ -416,6 +471,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
 
     for (std::size_t i = source_begin; i < token_list->size(); ++i) {
         const Token& token = (*token_list)[i];
+        if (fail_if_cancelled(token)) return result;
         if (token.kind == TokenKind::Word && token.text == "3dshit") {
             const bool reserved_name = i > source_begin &&
                 (*token_list)[i - 1].kind == TokenKind::Word &&
@@ -433,6 +489,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     std::vector<Token> program;
     for (std::size_t i = source_begin; i < token_list->size(); ++i) {
         const Token& token = (*token_list)[i];
+        if (fail_if_cancelled(token)) return result;
         if (token.kind == TokenKind::Word && token.text == ":") {
             if (i + 1 >= token_list->size() || (*token_list)[i + 1].kind != TokenKind::Word ||
                 (*token_list)[i + 1].text == ":" || (*token_list)[i + 1].text == ";") {
@@ -457,6 +514,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
             bool closed = false;
             for (++i; i < token_list->size(); ++i) {
                 const Token& body_token = (*token_list)[i];
+                if (fail_if_cancelled(body_token)) return result;
                 if (body_token.kind == TokenKind::Word && body_token.text == ":") {
                     fail(body_token, "nested definitions are not allowed");
                     return result;
@@ -544,6 +602,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         const std::vector<Token>& tokens = program_to_run.tokens;
         for (std::size_t token_index = begin_index; token_index < end_index; ++token_index) {
             const Token& token = tokens[token_index];
+            if (fail_if_cancelled(token)) return false;
             if (++instruction_count > limits_.max_instructions) {
                 return fail(token, "instruction limit exceeded");
             }
@@ -682,6 +741,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     stack.pop_back();
                     const auto count = static_cast<std::size_t>(requested);
                     for (std::size_t iteration = 0; iteration < count; ++iteration) {
+                        if (fail_if_cancelled(token)) return false;
                         loop_indices.push_back(iteration);
                         const bool ok = execute(program_to_run, token_index + 1,
                                                 block_end, call_depth);
@@ -883,6 +943,8 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     };
 
     if (!execute(*prepared_program, 0, prepared_program->tokens.size(), 0)) return result;
+    if (!prepared_program->tokens.empty() &&
+        fail_if_cancelled(prepared_program->tokens.back())) return result;
 
     if (!group_path.empty()) {
         const Token& end = prepared_program->tokens.empty()

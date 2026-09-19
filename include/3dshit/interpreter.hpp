@@ -3,6 +3,8 @@
 #include "3dshit/model.hpp"
 
 #include <cstddef>
+#include <atomic>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -16,6 +18,21 @@ struct Diagnostic {
     std::size_t line{1};
     std::size_t column{1};
     std::string message;
+};
+
+// A cooperative cancellation request shared by an evaluation caller and the
+// interpreter. Cancellation is deliberately cooperative: the interpreter
+// checks it at bounded work units and returns a diagnostic without replacing
+// the caller's last valid model.
+class CancellationToken {
+public:
+    CancellationToken();
+
+    void request_cancel() const noexcept;
+    [[nodiscard]] bool is_cancelled() const noexcept;
+
+private:
+    std::shared_ptr<std::atomic_bool> requested_;
 };
 
 // Editor/runtime metadata produced by evaluation. This intentionally lives
@@ -69,6 +86,8 @@ struct InterpreterLimits {
     std::size_t max_loop_depth{64};
     std::size_t max_group_depth{64};
     std::size_t max_control_depth{64};
+    // Kept last so existing positional limit configurations remain valid.
+    std::size_t max_source_bytes{1'048'576};
 };
 
 class Interpreter {
@@ -79,6 +98,9 @@ public:
     // output is unchanged.
     [[nodiscard]] EvaluationResult evaluate(std::string_view source,
                                             ModelDocument& output) const;
+    [[nodiscard]] EvaluationResult evaluate(std::string_view source,
+                                            ModelDocument& output,
+                                            const CancellationToken& cancellation) const;
 
     [[nodiscard]] const InterpreterLimits& limits() const noexcept;
 

@@ -7,17 +7,32 @@
 namespace threedshit {
 
 EvaluationWorker::EvaluationWorker()
-    : EvaluationWorker([](std::string_view source, ModelDocument& model) {
-          return Interpreter{}.evaluate(source, model);
-      }) {}
+    : EvaluationWorker(EvaluateWithCancellation{
+          [](std::string_view source, ModelDocument& model,
+             const CancellationToken& cancellation) {
+              return Interpreter{}.evaluate(source, model, cancellation);
+          }}) {}
 
 EvaluationWorker::EvaluationWorker(Evaluate evaluate)
-    : evaluate_(std::move(evaluate)), thread_(&EvaluationWorker::run, this) {}
+    : EvaluationWorker(EvaluateWithCancellation{
+          [evaluate = std::move(evaluate)](std::string_view source,
+                                           ModelDocument& model,
+                                           const CancellationToken&) {
+              return evaluate(source, model);
+          }}) {}
+
+EvaluationWorker::EvaluationWorker(std::nullptr_t)
+    : EvaluationWorker(Evaluate{nullptr}) {}
+
+EvaluationWorker::EvaluationWorker(EvaluateWithCancellation evaluate)
+    : evaluate_with_cancellation_(std::move(evaluate)),
+      thread_(&EvaluationWorker::run, this) {}
 
 EvaluationWorker::~EvaluationWorker() {
     {
         std::lock_guard lock(mutex_);
         stopping_ = true;
+        if (active_cancellation_) active_cancellation_->request_cancel();
         pending_.reset();
     }
     wake_.notify_one();
@@ -29,7 +44,8 @@ std::uint64_t EvaluationWorker::submit(std::string source) {
     {
         std::lock_guard lock(mutex_);
         generation = advance_generation_locked();
-        pending_ = Request{generation, std::move(source)};
+        if (active_cancellation_) active_cancellation_->request_cancel();
+        pending_ = Request{generation, std::move(source), CancellationToken{}};
         // A result that was current just before this submission is stale now.
         completed_.reset();
     }
@@ -40,9 +56,15 @@ std::uint64_t EvaluationWorker::submit(std::string source) {
 std::uint64_t EvaluationWorker::invalidate() {
     std::lock_guard lock(mutex_);
     const std::uint64_t generation = advance_generation_locked();
+    if (active_cancellation_) active_cancellation_->request_cancel();
     pending_.reset();
     completed_.reset();
     return generation;
+}
+
+bool EvaluationWorker::has_active() const {
+    std::lock_guard lock(mutex_);
+    return active_cancellation_.has_value();
 }
 
 std::uint64_t EvaluationWorker::advance_generation_locked() {
@@ -76,13 +98,16 @@ void EvaluationWorker::run() {
             if (stopping_) return;
             request = std::move(*pending_);
             pending_.reset();
+            active_cancellation_ = request.cancellation;
         }
 
         CompletedEvaluation completion;
         completion.generation = request.generation;
-        completion.result = evaluate_(request.source, completion.model);
+        completion.result = evaluate_with_cancellation_(request.source, completion.model,
+                                                        request.cancellation);
 
         std::lock_guard lock(mutex_);
+        active_cancellation_.reset();
         if (!stopping_ && completion.generation == newest_generation_) {
             completed_ = std::move(completion);
         }
