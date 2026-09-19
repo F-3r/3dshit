@@ -104,6 +104,17 @@ docker run --rm \
 
 The smoke test runs core tests, renders `examples/hello.3dshit` under Xvfb, and writes `test-results/hello.png` on the host. The image's default command is `scripts/container-test.sh`.
 
+The toolchain image also includes FFmpeg for short Xvfb recordings. After
+mounting a writable `test-results/` directory, run:
+
+```sh
+./scripts/record-video.sh examples/spiral-tower.3dshit \
+  test-results/spiral-tower.mp4 3
+```
+
+The recorder writes a silent 1280x720 H.264 MP4 at 30 fps. See `AGENTS.md`
+for the complete hardened container command.
+
 ## Make targets
 
 - `make mac` builds `build/mac/3dshit` with Apple Clang and macOS frameworks.

@@ -6,6 +6,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         clang \
+        ffmpeg \
         make \
         libc6-dev \
         libasound2-dev \

@@ -46,6 +46,92 @@ On Linux or in the toolchain container:
 make test-headless
 ```
 
+## Linux/Xvfb screenshots
+
+Use the ARM64 Linux container for reproducible headless captures. Rebuild the
+application image offline so it contains the current source:
+
+```sh
+docker buildx build --platform linux/arm64 \
+  --network=none \
+  -t 3dshit-test:local --load .
+```
+
+Prepare the ignored artifact directory. The container runs as UID/GID 10001,
+so the bind-mounted directory must be writable by that user:
+
+```sh
+mkdir -p test-results
+chmod ugo+rwx test-results
+```
+
+Render any example under Xvfb:
+
+```sh
+docker run --rm \
+  --platform linux/arm64 \
+  --network=none \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+  --mount type=bind,src="$(pwd)/test-results",dst=/workspace/test-results \
+  3dshit-test:local \
+  sh -lc 'xvfb-run -a -s "-screen 0 1440x1000x24" \
+    ./build/linux/3dshit render examples/spiral-tower.3dshit \
+    --output test-results/spiral-tower.png'
+
+test -s test-results/spiral-tower.png
+```
+
+Keep the `--output` path relative to `/workspace`, as shown. Absolute output
+paths may not be written reliably by raylib. Captures under `test-results/`
+are ignored by default; add one explicitly with `git add -f` only when it is
+intended to be a checked-in artifact.
+
+### Short MP4 recordings
+
+FFmpeg is installed only in `3dshit-toolchain:local`, where development tools
+belong. After changing `Dockerfile.toolchain`, refresh that image with network
+access, then rebuild the application image offline:
+
+```sh
+docker buildx build --platform linux/arm64 \
+  -f Dockerfile.toolchain \
+  -t 3dshit-toolchain:local --load .
+
+docker buildx build --platform linux/arm64 \
+  --network=none \
+  -t 3dshit-test:local --load .
+```
+
+Record a three-second, 1280x720, 30 fps H.264 MP4 from Xvfb:
+
+```sh
+mkdir -p test-results
+chmod ugo+rwx test-results
+
+docker run --rm \
+  --platform linux/arm64 \
+  --network=none \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+  --mount type=bind,src="$(pwd)/test-results",dst=/workspace/test-results \
+  3dshit-test:local \
+  ./scripts/record-video.sh \
+    examples/spiral-tower.3dshit \
+    test-results/spiral-tower.mp4 \
+    3
+
+test -s test-results/spiral-tower.mp4
+```
+
+The recorder captures video only; it does not request microphone or system
+audio access. MP4 files under `test-results/` remain ignored unless explicitly
+added with `git add -f`.
+
 Do not discard or overwrite uncommitted work. The repository may initially
 contain a fully untracked implementation.
 
