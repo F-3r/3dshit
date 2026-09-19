@@ -46,6 +46,10 @@ container and Xvfb workflow documented in `AGENTS.md`.
   and sphere markers with no diagnostics.
 - `complex-repeat.log`: the capture log proving that each of the five reusable
   primitive meshes was uploaded and unloaded exactly once for the capture.
+- `reference-tour.png` and `reference-tour.inspect.json`: the language-reference
+  example rendered and inspected under ARM64 Linux/Xvfb. The inspection records
+  four parts, the fixed-orthographic camera, normalized lighting, and no
+  diagnostics.
 - `live-reload-signal.mp4`: four seconds of the real persistent viewport. The
   watched source is atomically edited during capture; the high blue signal
   becomes a lower magenta signal while the same live process remains open.
@@ -128,6 +132,27 @@ SHA-256 digests:
 ```text
 51d41dc3a3040ccfc4699d56aa8b68c3cd01ba964c19f9341bc3658ffcf6ac0f  png-options-transparent.png
 4f56dd93fb2576c69b95817059d17784c148013b39419b5e011188d9d935c724  png-options-transparent.inspect.json
+```
+
+The language-reference tour was produced from image `3dshit-test:local`
+(manifest
+`sha256:4837acbec42b9db867f1f7732c2927e1fcf06ede4a881c39805652ff63964e32`)
+with the hardened options in `AGENTS.md` and these in-container commands:
+
+```sh
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+  ./build/linux/3dshit render examples/reference-tour.3dshit \
+  --output test-results/reference-tour.png
+./build/linux/3dshit inspect examples/reference-tour.3dshit --json \
+  > test-results/reference-tour.inspect.json
+```
+
+The outputs were copied unchanged from the bind-mounted `test-results/`
+directory into this directory. SHA-256 digests:
+
+```text
+d62e28e202a25a97d58f29ce436ca0dd1be03289a2c52bed19fc988e4875fe27  reference-tour.png
+f6e7b8e3f7dd2702bbb8b0c9aa39a2ea1229262126018911187478cbba664279  reference-tour.inspect.json
 ```
 
 The versioned-signal artifacts were produced from image

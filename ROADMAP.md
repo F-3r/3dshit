@@ -159,4 +159,4 @@ commit
 - [x] Test complex models and optimize repeated primitives.
 - [ ] Add macOS and Linux release packaging.
 - [ ] Document licenses, vendored code, and reproducible build steps.
-- [ ] Publish the language reference and command-line contract.
+- [x] Publish the language reference and command-line contract.

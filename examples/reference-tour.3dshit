@@ -1,0 +1,21 @@
+3dshit 1
+
+// A compact tour of definitions, constants, repetition, groups, arithmetic,
+// conditionals, introspection, camera metadata, and lighting metadata.
+0.5 constant step
+"#38bdf8" constant paint
+: marker cube paint color ;
+
+"tower" group
+3 times
+  marker i step * 0 0 position add
+end
+end-group
+
+1 if sphere "cap" name add then
+"cube" describe
+words
+validate
+camera-fixed-orthographic
+0.5 1 0 light-direction
+0.8 light-intensity

@@ -80,6 +80,11 @@ Rotation is expressed in degrees. Colors may be `"#RRGGBB"`, `"#RRGGBBAA"`, or n
 
 ## Language reference
 
+The formal, versioned language and command-line contract is maintained in
+[`docs/language-reference.md`](docs/language-reference.md). The short summary
+below is kept as a quick-start overview; the standalone reference is the
+authoritative list of grammar, limits, JSON fields, options, and exit statuses.
+
 Stack effects use `--` to separate inputs from outputs. A `part` is an unfinished primitive; `add` is the only word that commits it to the model.
 
 | Word | Stack effect | Meaning |
