@@ -19,9 +19,9 @@ Preserve these constraints:
 The implementation is ahead of `ROADMAP.md`. Already implemented:
 
 - Model document, primitives, validation, and stable part IDs.
-- Tokenization, a centralized built-in word registry, and stack-based interpretation.
+- Tokenization, built-in and per-evaluation user word registries, and stack-based interpretation.
 - Primitive, position, rotation, scale, pivot, color, naming, `dup`, `begin`, `commit`, and `add` words.
-- Interpreter resource limits and structured diagnostics.
+- Interpreter token, stack, model, string, instruction, and call-depth limits with structured diagnostics.
 - File watching for in-place and replacement writes.
 - Live rendering, atomic reloads, error display, and PNG rendering.
 - macOS and Linux/container build paths.
@@ -71,5 +71,5 @@ contain a fully untracked implementation.
 
 ## Immediate priorities
 
-1. Continue the DSL with reusable definitions and introspection.
+1. Continue the DSL with arithmetic, bounded repetition, and introspection.
 2. Add structured inspection output for automation.

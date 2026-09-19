@@ -5,8 +5,10 @@
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 
@@ -229,13 +231,61 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         return result;
     }
 
+    auto fail = [&](const Token& token, std::string message) {
+        result.diagnostics.push_back({token.line, token.column, std::move(message)});
+        return false;
+    };
+
+    std::unordered_map<std::string, std::vector<Token>> definitions;
+    std::vector<Token> program;
+    for (std::size_t i = 0; i < token_list->size(); ++i) {
+        const Token& token = (*token_list)[i];
+        if (token.kind == TokenKind::Word && token.text == ":") {
+            if (i + 1 >= token_list->size() || (*token_list)[i + 1].kind != TokenKind::Word ||
+                (*token_list)[i + 1].text == ":" || (*token_list)[i + 1].text == ";") {
+                fail(token, "':' expects a word name");
+                return result;
+            }
+            const Token& name = (*token_list)[++i];
+            if (builtin_words().find(name.text)) {
+                fail(name, "cannot redefine built-in word '" + name.text + "'");
+                return result;
+            }
+            if (definitions.contains(name.text)) {
+                fail(name, "duplicate definition '" + name.text + "'");
+                return result;
+            }
+
+            std::vector<Token> body;
+            bool closed = false;
+            for (++i; i < token_list->size(); ++i) {
+                const Token& body_token = (*token_list)[i];
+                if (body_token.kind == TokenKind::Word && body_token.text == ":") {
+                    fail(body_token, "nested definitions are not allowed");
+                    return result;
+                }
+                if (body_token.kind == TokenKind::Word && body_token.text == ";") {
+                    closed = true;
+                    break;
+                }
+                body.push_back(body_token);
+            }
+            if (!closed) {
+                fail(token, "definition '" + name.text + "' is missing ';'");
+                return result;
+            }
+            definitions.emplace(name.text, std::move(body));
+        } else if (token.kind == TokenKind::Word && token.text == ";") {
+            fail(token, "unexpected ';'");
+            return result;
+        } else {
+            program.push_back(token);
+        }
+    }
+
     ModelDocument candidate;
     std::vector<std::pair<std::size_t, std::size_t>> part_locations;
     std::vector<Value> stack;
-    auto fail = [&](const Token& token, std::string message) {
-        result.diagnostics.push_back({token.line, token.column, std::move(message)});
-        return result;
-    };
     auto require_part = [&](const Token& token) -> Part* {
         if (stack.empty() || !std::holds_alternative<Part>(stack.back())) {
             fail(token, "'" + token.text + "' requires an unfinished primitive");
@@ -258,84 +308,112 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         return true;
     };
 
-    for (const Token& token : *token_list) {
-        if (token.kind == TokenKind::Number) {
-            stack.emplace_back(token.number);
-        } else if (token.kind == TokenKind::String) {
-            stack.emplace_back(token.text);
-        } else {
-            const BuiltinWord* word = builtin_words().find(token.text);
-            if (!word) return fail(token, "unknown word '" + token.text + "'");
-
-            switch (word->id) {
-            case BuiltinWordId::Primitive:
-                stack.emplace_back(Part{0, word->primitive});
-                break;
-            case BuiltinWordId::Begin:
-            case BuiltinWordId::Commit:
-            if (!stack.empty()) {
-                return fail(token, "'" + token.text + "' requires an empty stack");
+    std::size_t instruction_count = 0;
+    std::function<bool(const std::vector<Token>&, std::size_t)> execute;
+    execute = [&](const std::vector<Token>& tokens, std::size_t call_depth) {
+        for (const Token& token : tokens) {
+            if (++instruction_count > limits_.max_instructions) {
+                return fail(token, "instruction limit exceeded");
             }
-                break;
-            case BuiltinWordId::Name:
-            if (stack.size() < 2 || !std::holds_alternative<Part>(stack[stack.size() - 2]) ||
-                !std::holds_alternative<std::string>(stack.back())) {
-                return fail(token, "'name' expects: primitive \"name\"");
-            }
-            std::get<Part>(stack[stack.size() - 2]).name = std::move(std::get<std::string>(stack.back()));
-            stack.pop_back();
-                break;
-            case BuiltinWordId::Position:
-            case BuiltinWordId::Rotation:
-            case BuiltinWordId::Scale:
-            case BuiltinWordId::Pivot: {
-                Vec3 value;
-                if (!pop_vec3(token, value)) return result;
-                Part* part = require_part(token);
-                if (!part) return result;
-                if (word->id == BuiltinWordId::Position) part->transform.position = value;
-                else if (word->id == BuiltinWordId::Rotation) part->transform.rotation = value;
-                else if (word->id == BuiltinWordId::Scale) part->transform.scale = value;
-                else part->transform.pivot = value;
-                break;
-            }
-            case BuiltinWordId::Color:
-            if (stack.size() >= 2 && std::holds_alternative<Part>(stack[stack.size() - 2]) &&
-                std::holds_alternative<std::string>(stack.back())) {
-                auto color = parse_hex_color(std::get<std::string>(stack.back()));
-                if (!color) return fail(token, "color string must be #RRGGBB or #RRGGBBAA");
-                std::get<Part>(stack[stack.size() - 2]).color = *color;
-                stack.pop_back();
+            if (token.kind == TokenKind::Number) {
+                stack.emplace_back(token.number);
+            } else if (token.kind == TokenKind::String) {
+                stack.emplace_back(token.text);
+            } else if (const auto definition = definitions.find(token.text);
+                       definition != definitions.end()) {
+                if (call_depth >= limits_.max_call_depth) {
+                    return fail(token, "call depth limit exceeded");
+                }
+                if (!execute(definition->second, call_depth + 1)) return false;
             } else {
-                Vec3 rgb;
-                if (!pop_vec3(token, rgb)) return result;
-                Part* part = require_part(token);
-                if (!part) return result;
-                part->color = {rgb.x, rgb.y, rgb.z, 1.0F};
+                const BuiltinWord* word = builtin_words().find(token.text);
+                if (!word) return fail(token, "unknown word '" + token.text + "'");
+
+                switch (word->id) {
+                case BuiltinWordId::Primitive:
+                    stack.emplace_back(Part{0, word->primitive});
+                    break;
+                case BuiltinWordId::Begin:
+                case BuiltinWordId::Commit:
+                    if (!stack.empty()) {
+                        return fail(token, "'" + token.text + "' requires an empty stack");
+                    }
+                    break;
+                case BuiltinWordId::Name:
+                    if (stack.size() < 2 ||
+                        !std::holds_alternative<Part>(stack[stack.size() - 2]) ||
+                        !std::holds_alternative<std::string>(stack.back())) {
+                        return fail(token, "'name' expects: primitive \"name\"");
+                    }
+                    std::get<Part>(stack[stack.size() - 2]).name =
+                        std::move(std::get<std::string>(stack.back()));
+                    stack.pop_back();
+                    break;
+                case BuiltinWordId::Position:
+                case BuiltinWordId::Rotation:
+                case BuiltinWordId::Scale:
+                case BuiltinWordId::Pivot: {
+                    Vec3 value;
+                    if (!pop_vec3(token, value)) return false;
+                    Part* part = require_part(token);
+                    if (!part) return false;
+                    if (word->id == BuiltinWordId::Position) part->transform.position = value;
+                    else if (word->id == BuiltinWordId::Rotation) part->transform.rotation = value;
+                    else if (word->id == BuiltinWordId::Scale) part->transform.scale = value;
+                    else part->transform.pivot = value;
+                    break;
+                }
+                case BuiltinWordId::Color:
+                    if (stack.size() >= 2 &&
+                        std::holds_alternative<Part>(stack[stack.size() - 2]) &&
+                        std::holds_alternative<std::string>(stack.back())) {
+                        auto color = parse_hex_color(std::get<std::string>(stack.back()));
+                        if (!color) {
+                            return fail(token, "color string must be #RRGGBB or #RRGGBBAA");
+                        }
+                        std::get<Part>(stack[stack.size() - 2]).color = *color;
+                        stack.pop_back();
+                    } else {
+                        Vec3 rgb;
+                        if (!pop_vec3(token, rgb)) return false;
+                        Part* part = require_part(token);
+                        if (!part) return false;
+                        part->color = {rgb.x, rgb.y, rgb.z, 1.0F};
+                    }
+                    break;
+                case BuiltinWordId::Add: {
+                    Part* part = require_part(token);
+                    if (!part) return false;
+                    if (candidate.size() >= limits_.max_parts) {
+                        return fail(token, "part limit exceeded");
+                    }
+                    candidate.add(std::move(*part));
+                    part_locations.emplace_back(token.line, token.column);
+                    stack.pop_back();
+                    break;
+                }
+                case BuiltinWordId::Dup:
+                    if (stack.empty()) return fail(token, "'dup' requires a value");
+                    stack.push_back(stack.back());
+                    break;
+                }
             }
-                break;
-            case BuiltinWordId::Add: {
-                Part* part = require_part(token);
-                if (!part) return result;
-                if (candidate.size() >= limits_.max_parts) return fail(token, "part limit exceeded");
-                candidate.add(std::move(*part));
-                part_locations.emplace_back(token.line, token.column);
-                stack.pop_back();
-                break;
-            }
-            case BuiltinWordId::Dup:
-                if (stack.empty()) return fail(token, "'dup' requires a value");
-                stack.push_back(stack.back());
-                break;
+
+            if (stack.size() > limits_.max_stack_depth) {
+                return fail(token, "stack limit exceeded");
             }
         }
+        return true;
+    };
 
-        if (stack.size() > limits_.max_stack_depth) return fail(token, "stack limit exceeded");
-    }
+    if (!execute(program, 0)) return result;
 
     if (!stack.empty()) {
-        const Token& end = token_list->empty() ? Token{TokenKind::Word, "", 0, 1, 1} : token_list->back();
-        return fail(end, "evaluation ended with values or an unfinished primitive on the stack");
+        const Token& end = program.empty()
+            ? Token{TokenKind::Word, "", 0, 1, 1}
+            : program.back();
+        fail(end, "evaluation ended with values or an unfinished primitive on the stack");
+        return result;
     }
     for (const ModelDiagnostic& diagnostic : candidate.validate()) {
         const auto location = part_locations[diagnostic.part_index];

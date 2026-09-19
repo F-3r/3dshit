@@ -55,7 +55,7 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 
 - [x] Implement tokenizer, value stack, and interpreter.
 - [x] Add a general word registry for built-ins.
-- [ ] Extend the word registry with user definitions.
+- [x] Extend the word registry with per-evaluation user definitions.
 - [x] Document every implemented word with its stack effect.
 - [x] Add primitive words for cube, wedge, cylinder, cone, sphere, and plane.
 - [x] Add transform words for position, rotation, and scale.
@@ -64,7 +64,8 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 - [x] Add duplication with `dup`.
 - [x] Add naming.
 - [x] Add comments.
-- [ ] Add grouping, reusable definitions, constants, arithmetic, and basic control flow.
+- [x] Add reusable `: name ... ;` definitions.
+- [ ] Add grouping, constants, arithmetic, and basic control flow.
 - [ ] Add `words`, `describe`, and `validate` introspection words.
 - [ ] Version the language and reject incompatible scripts clearly.
 
@@ -98,7 +99,8 @@ commit
 - [x] Preserve the last valid model when reading, parsing, or evaluation fails.
 - [x] Add deterministic exit codes for the implemented CLI commands.
 - [x] Add limits for tokens, stack depth, string size, and model part count.
-- [ ] Add explicit instruction and total-memory limits.
+- [x] Add explicit instruction and call-depth limits.
+- [ ] Add an explicit total-memory limit.
 - [x] Exclude network, process execution, and unrestricted filesystem words.
 
 ### Intended interfaces

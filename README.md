@@ -41,6 +41,15 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 
 Transform order is translation, pivot translation, Z/Y/X rotation, scale, then inverse pivot translation. A zero pivot preserves the original behavior. For example, `cube 0 -0.5 0 pivot 0 0 45 rotation add` rotates a unit cube around the center of its bottom face.
 
+Define a reusable word with `: name ... ;`. Definitions are local to one complete-file evaluation, may refer to definitions declared later in the file, and cannot replace built-ins. Nested definitions are rejected. For example:
+
+```forth
+: red-cube cube "#ef4444" color ;
+red-cube 0 1 0 position add
+```
+
+Execution is bounded by instruction-count and call-depth limits, including recursive user words.
+
 `examples/spiral-tower.3dshit` demonstrates repeated construction with `dup`: one unfinished cube remains on the stack as a template while independently transformed copies are added as successive tower levels.
 
 ## Source and vendored dependency layout

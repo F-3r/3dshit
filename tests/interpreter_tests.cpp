@@ -108,6 +108,58 @@ void duplicates_unfinished_parts_independently() {
     assert(model.parts()[1].color == Color{});
 }
 
+void evaluates_reusable_definitions() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+: make-red "#ef4444" color ;
+: make-block cube make-red ;
+: place position add ;
+make-block "first" name 1 2 3 place
+)", model);
+    assert(result.ok());
+    assert(model.size() == 1);
+    assert(model.parts()[0].name == "first");
+    assert(model.parts()[0].transform.position == (Vec3{1.0F, 2.0F, 3.0F}));
+    assert(close(model.parts()[0].color.r, 239.0F / 255.0F));
+
+    // Definitions are collected before execution, so forward references work.
+    assert(evaluate(": first second ; : second sphere ; first add", model));
+    assert(model.parts()[0].primitive == Primitive::Sphere);
+}
+
+void rejects_invalid_or_unbounded_definitions() {
+    ModelDocument model;
+    assert(evaluate("cube add", model));
+
+    const auto check = [&](std::string_view source, std::string_view message) {
+        const auto result = evaluate(source, model);
+        assert(!result);
+        assert(result.diagnostics.size() == 1);
+        assert(result.diagnostics[0].message == message);
+        assert(model.size() == 1);
+        assert(model.parts()[0].primitive == Primitive::Cube);
+    };
+    check(":", "':' expects a word name");
+    check(": 12 cube ;", "':' expects a word name");
+    check(": cube sphere ;", "cannot redefine built-in word 'cube'");
+    check(": shape cube ; : shape sphere ;", "duplicate definition 'shape'");
+    check(": outer : inner ; ;", "nested definitions are not allowed");
+    check(": shape cube", "definition 'shape' is missing ';'");
+    check(";", "unexpected ';'");
+
+    Interpreter shallow_calls({100, 32, 8, 128, 100, 4});
+    auto recursive = shallow_calls.evaluate(": forever forever ; forever", model);
+    assert(!recursive);
+    assert(recursive.diagnostics[0].message == "call depth limit exceeded");
+    assert(model.size() == 1);
+
+    Interpreter few_instructions({100, 32, 8, 128, 2, 8});
+    auto expensive = few_instructions.evaluate(": shape cube ; shape add", model);
+    assert(!expensive);
+    assert(expensive.diagnostics[0].message == "instruction limit exceeded");
+    assert(model.size() == 1);
+}
+
 void reports_parse_and_stack_errors() {
     ModelDocument model;
     auto unterminated = evaluate("cube \"oops", model);
@@ -218,6 +270,8 @@ int main() {
     evaluation_is_fresh_and_atomic();
     accepts_explicit_transaction_markers();
     duplicates_unfinished_parts_independently();
+    evaluates_reusable_definitions();
+    rejects_invalid_or_unbounded_definitions();
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();
     file_watcher_reloads_immediately();
