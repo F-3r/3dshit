@@ -39,10 +39,12 @@ void draw_part(const Part& part) {
     const ::Color color = ray_color(part.color);
     rlPushMatrix();
     rlTranslatef(t.position.x, t.position.y, t.position.z);
+    rlTranslatef(t.pivot.x, t.pivot.y, t.pivot.z);
     rlRotatef(t.rotation.z, 0.0F, 0.0F, 1.0F);
     rlRotatef(t.rotation.y, 0.0F, 1.0F, 0.0F);
     rlRotatef(t.rotation.x, 1.0F, 0.0F, 0.0F);
     rlScalef(t.scale.x, t.scale.y, t.scale.z);
+    rlTranslatef(-t.pivot.x, -t.pivot.y, -t.pivot.z);
     switch (part.primitive) {
     case Primitive::Cube: DrawCube({}, 1.0F, 1.0F, 1.0F, color); break;
     case Primitive::Wedge: draw_wedge(color); break;

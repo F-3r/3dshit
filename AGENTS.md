@@ -20,7 +20,7 @@ The implementation is ahead of `ROADMAP.md`. Already implemented:
 
 - Model document, primitives, validation, and stable part IDs.
 - Tokenization and basic stack-based interpretation.
-- Primitive, transform, color, naming, `begin`, `commit`, and `add` words.
+- Primitive, position, rotation, scale, pivot, color, naming, `begin`, `commit`, and `add` words.
 - Interpreter resource limits and structured diagnostics.
 - File watching for in-place and replacement writes.
 - Live rendering, atomic reloads, error display, and PNG rendering.
@@ -71,5 +71,5 @@ contain a fully untracked implementation.
 
 ## Immediate priorities
 
-1. Continue the DSL with pivot, duplication/definitions, and introspection.
+1. Continue the DSL with duplication, reusable definitions, and introspection.
 2. Add structured inspection output for automation.

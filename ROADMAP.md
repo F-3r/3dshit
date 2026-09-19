@@ -55,10 +55,10 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 
 - [x] Implement tokenizer, value stack, and interpreter.
 - [ ] Add a general word registry for built-ins and user definitions.
-- [ ] Document every word with its stack effect.
+- [x] Document every implemented word with its stack effect.
 - [x] Add primitive words for cube, wedge, cylinder, cone, sphere, and plane.
 - [x] Add transform words for position, rotation, and scale.
-- [ ] Add a pivot transform word.
+- [x] Add a pivot transform word.
 - [x] Add flat-color words using hexadecimal and numeric color values.
 - [ ] Add naming, grouping, duplication, and reusable definitions.
 - [x] Add naming.

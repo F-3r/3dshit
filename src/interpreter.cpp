@@ -216,14 +216,16 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
             }
             std::get<Part>(stack[stack.size() - 2]).name = std::move(std::get<std::string>(stack.back()));
             stack.pop_back();
-        } else if (token.text == "position" || token.text == "rotation" || token.text == "scale") {
+        } else if (token.text == "position" || token.text == "rotation" ||
+                   token.text == "scale" || token.text == "pivot") {
             Vec3 value;
             if (!pop_vec3(token, value)) return result;
             Part* part = require_part(token);
             if (!part) return result;
             if (token.text == "position") part->transform.position = value;
             else if (token.text == "rotation") part->transform.rotation = value;
-            else part->transform.scale = value;
+            else if (token.text == "scale") part->transform.scale = value;
+            else part->transform.pivot = value;
         } else if (token.text == "color") {
             if (stack.size() >= 2 && std::holds_alternative<Part>(stack[stack.size() - 2]) &&
                 std::holds_alternative<std::string>(stack.back())) {

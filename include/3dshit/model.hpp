@@ -32,6 +32,7 @@ struct Transform {
     Vec3 position{};
     Vec3 rotation{};
     Vec3 scale{1.0F, 1.0F, 1.0F};
+    Vec3 pivot{};
 
     friend bool operator==(const Transform&, const Transform&) = default;
 };

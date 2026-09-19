@@ -20,7 +20,25 @@ cube "body" name 0 0.5 0 position 2 1 3 scale "#d97706" color add
 commit
 ```
 
-Rotation is expressed in degrees with `x y z rotation`. Colors may be `"#RRGGBB"`, `"#RRGGBBAA"`, or numeric RGB channels in the range 0 through 1.
+Rotation is expressed in degrees. Colors may be `"#RRGGBB"`, `"#RRGGBBAA"`, or numeric RGB channels in the range 0 through 1.
+
+## Language reference
+
+Stack effects use `--` to separate inputs from outputs. A `part` is an unfinished primitive; `add` is the only word that commits it to the model.
+
+| Word | Stack effect | Meaning |
+| --- | --- | --- |
+| `cube`, `wedge`, `cylinder`, `cone`, `sphere`, `plane` | `( -- part )` | Create an unfinished primitive. |
+| `name` | `( part string -- part )` | Set the part name. |
+| `position` | `( part x y z -- part )` | Set translation in model units. |
+| `rotation` | `( part x y z -- part )` | Set Euler rotation in degrees. |
+| `scale` | `( part x y z -- part )` | Set scale along each local axis. |
+| `pivot` | `( part x y z -- part )` | Set the local point around which rotation and scale occur. |
+| `color` | `( part string -- part )` or `( part r g b -- part )` | Set flat color from hexadecimal text or normalized channels. |
+| `add` | `( part -- )` | Validate and append the part to the candidate model. |
+| `begin`, `commit` | `( -- )` | Optional transaction markers; the stack must be empty. |
+
+Transform order is translation, pivot translation, Z/Y/X rotation, scale, then inverse pivot translation. A zero pivot preserves the original behavior. For example, `cube 0 -0.5 0 pivot 0 0 45 rotation add` rotates a unit cube around the center of its bottom face.
 
 ## Source and vendored dependency layout
 

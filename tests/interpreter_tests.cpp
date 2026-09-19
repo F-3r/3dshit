@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <set>
 #include <string>
 
@@ -32,7 +33,7 @@ void catalog_exposes_each_builtin_once() {
 
 void evaluates_every_primitive_and_properties() {
     const std::string source = R"(\ a Forth comment
-cube "body" name 0 0.5 0 position 0 45 0 rotation 2 1 3 scale "#d97706" color add
+cube "body" name 0 0.5 0 position 0 45 0 rotation 2 1 3 scale 0 -0.5 0 pivot "#d97706" color add
 wedge add
 cylinder 1 0 0 color add // numeric RGB
 cone add
@@ -52,6 +53,7 @@ plane add # shell-style comment
     assert(close(cube.transform.position.y, 0.5F));
     assert(close(cube.transform.rotation.y, 45.0F));
     assert(cube.transform.scale == (Vec3{2.0F, 1.0F, 3.0F}));
+    assert(cube.transform.pivot == (Vec3{0.0F, -0.5F, 0.0F}));
     assert(close(cube.color.r, 217.0F / 255.0F));
     assert(model.parts()[1].primitive == Primitive::Wedge);
     assert(model.parts()[2].primitive == Primitive::Cylinder);
@@ -100,6 +102,10 @@ void reports_parse_and_stack_errors() {
     assert(!underflow);
     assert(underflow.diagnostics[0].column == 5);
 
+    auto pivot_underflow = evaluate("cube 1 2 pivot", model);
+    assert(!pivot_underflow);
+    assert(pivot_underflow.diagnostics[0].column == 10);
+
     auto unfinished = evaluate("cube", model);
     assert(!unfinished);
 }
@@ -111,6 +117,14 @@ void enforces_limits_and_validation() {
     assert(!tiny.evaluate("\"12345\"", model));
     assert(!tiny.evaluate("1 2 3", model));
     assert(!evaluate("cube 2 0 0 color add", model));
+
+    Part invalid_pivot;
+    invalid_pivot.transform.pivot.x = std::numeric_limits<float>::infinity();
+    ModelDocument invalid_model;
+    invalid_model.add(invalid_pivot);
+    const auto diagnostics = invalid_model.validate();
+    assert(diagnostics.size() == 1);
+    assert(diagnostics[0].message == "transform contains a non-finite value");
 }
 
 void file_watcher_reloads_immediately() {

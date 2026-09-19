@@ -82,7 +82,8 @@ std::vector<ModelDiagnostic> ModelDocument::validate() const {
         }
         if (!finite_vec(part.transform.position) ||
             !finite_vec(part.transform.rotation) ||
-            !finite_vec(part.transform.scale)) {
+            !finite_vec(part.transform.scale) ||
+            !finite_vec(part.transform.pivot)) {
             diagnostics.push_back({"transform contains a non-finite value", i});
         }
         if (!finite(part.color.r) || !finite(part.color.g) ||
