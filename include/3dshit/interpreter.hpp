@@ -39,6 +39,7 @@ struct InterpreterLimits {
     std::size_t max_loop_iterations{4'096};
     std::size_t max_loop_depth{64};
     std::size_t max_group_depth{64};
+    std::size_t max_control_depth{64};
 };
 
 class Interpreter {

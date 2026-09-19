@@ -26,6 +26,19 @@ struct Token {
     std::size_t column{};
 };
 
+enum class TokenRole { Executable, ConstantName };
+
+struct Program {
+    static constexpr std::size_t no_index = static_cast<std::size_t>(-1);
+    std::vector<Token> tokens;
+    std::vector<TokenRole> roles;
+    // For an opening control word, match stores its closing marker. For `if`,
+    // alternate stores `else` when present. These are built once by preflight
+    // and are the sole control-boundary source used during execution.
+    std::vector<std::size_t> match;
+    std::vector<std::size_t> alternate;
+};
+
 using Value = std::variant<double, std::string, Part>;
 
 enum class BuiltinWordId {
@@ -53,6 +66,9 @@ enum class BuiltinWordId {
     Constant,
     Group,
     EndGroup,
+    If,
+    Else,
+    Then,
 };
 
 struct BuiltinWord {
@@ -75,7 +91,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 29> words_{{
+    const std::array<BuiltinWord, 32> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -105,6 +121,9 @@ private:
         {"constant", "( value -- )", "Bind a number or string to the following word name.", BuiltinWordId::Constant},
         {"group", "( string -- )", "Begin a named part group.", BuiltinWordId::Group},
         {"end-group", "( -- )", "End the innermost part group.", BuiltinWordId::EndGroup},
+        {"if", "( condition -- )", "Execute a conditional branch.", BuiltinWordId::If},
+        {"else", "( -- )", "Begin the false conditional branch.", BuiltinWordId::Else},
+        {"then", "( -- )", "End a conditional.", BuiltinWordId::Then},
     }};
 };
 
@@ -263,6 +282,91 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         return false;
     };
 
+    // Classify syntactic data and precompute every control boundary before
+    // execution. Malformed markers are therefore deterministic even in a
+    // skipped branch, and execution cannot disagree with preflight about a
+    // control-looking constant name.
+    auto prepare_program = [&](std::vector<Token> tokens) -> std::optional<Program> {
+        enum class BlockKind { Conditional, Repetition };
+        struct Block {
+            std::size_t opening;
+            BlockKind kind;
+            std::size_t else_index{Program::no_index};
+        };
+        Program prepared;
+        prepared.tokens = std::move(tokens);
+        prepared.roles.assign(prepared.tokens.size(), TokenRole::Executable);
+        prepared.match.assign(prepared.tokens.size(), Program::no_index);
+        prepared.alternate.assign(prepared.tokens.size(), Program::no_index);
+        bool expect_constant_name = false;
+        for (std::size_t index = 0; index < prepared.tokens.size(); ++index) {
+            const Token& token = prepared.tokens[index];
+            if (expect_constant_name) {
+                if (token.kind == TokenKind::Word) {
+                    prepared.roles[index] = TokenRole::ConstantName;
+                }
+                expect_constant_name = false;
+                continue;
+            }
+            if (token.kind == TokenKind::Word && token.text == "constant") {
+                expect_constant_name = true;
+            }
+        }
+        std::vector<Block> open;
+        for (std::size_t index = 0; index < prepared.tokens.size(); ++index) {
+            const Token& token = prepared.tokens[index];
+            if (token.kind != TokenKind::Word) continue;
+            if (prepared.roles[index] != TokenRole::Executable) continue;
+            if (token.text == "if") {
+                if (open.size() >= limits_.max_control_depth) {
+                    fail(token, "control depth limit exceeded");
+                    return std::nullopt;
+                }
+                open.push_back({index, BlockKind::Conditional});
+            } else if (token.text == "times") {
+                if (open.size() >= limits_.max_control_depth) {
+                    fail(token, "control depth limit exceeded");
+                    return std::nullopt;
+                }
+                open.push_back({index, BlockKind::Repetition});
+            } else if (token.text == "else") {
+                if (open.empty() || open.back().kind != BlockKind::Conditional) {
+                    fail(token, "unexpected 'else'");
+                    return std::nullopt;
+                }
+                if (open.back().else_index != Program::no_index) {
+                    fail(token, "conditional has multiple 'else' markers");
+                    return std::nullopt;
+                }
+                open.back().else_index = index;
+            } else if (token.text == "then") {
+                if (open.empty() || open.back().kind != BlockKind::Conditional) {
+                    fail(token, "unexpected 'then'");
+                    return std::nullopt;
+                }
+                const Block block = open.back();
+                prepared.match[block.opening] = index;
+                prepared.alternate[block.opening] = block.else_index;
+                open.pop_back();
+            } else if (token.text == "end") {
+                if (open.empty() || open.back().kind != BlockKind::Repetition) {
+                    fail(token, "unexpected 'end'");
+                    return std::nullopt;
+                }
+                prepared.match[open.back().opening] = index;
+                open.pop_back();
+            }
+        }
+        if (!open.empty()) {
+            fail(prepared.tokens[open.back().opening],
+                open.back().kind == BlockKind::Conditional
+                    ? "'if' is missing 'then'"
+                    : "'times' is missing 'end'");
+            return std::nullopt;
+        }
+        return prepared;
+    };
+
     // The declaration is optional for compatibility with pre-versioning files.
     // When present, `3dshit N` must precede all executable tokens and definitions.
     // The directive is reserved everywhere, so a misplaced occurrence is
@@ -306,7 +410,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     }
     if (!result.language_version) result.language_version = current_language_version;
 
-    std::unordered_map<std::string, std::vector<Token>> definitions;
+    std::unordered_map<std::string, Program> definitions;
     std::vector<Token> program;
     for (std::size_t i = source_begin; i < token_list->size(); ++i) {
         const Token& token = (*token_list)[i];
@@ -348,7 +452,9 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 fail(token, "definition '" + name.text + "' is missing ';'");
                 return result;
             }
-            definitions.emplace(name.text, std::move(body));
+            auto prepared = prepare_program(std::move(body));
+            if (!prepared) return result;
+            definitions.emplace(name.text, std::move(*prepared));
         } else if (token.kind == TokenKind::Word && token.text == ";") {
             fail(token, "unexpected ';'");
             return result;
@@ -356,6 +462,8 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
             program.push_back(token);
         }
     }
+    auto prepared_program = prepare_program(std::move(program));
+    if (!prepared_program) return result;
 
     ModelDocument candidate;
     using ConstantValue = std::variant<double, std::string>;
@@ -387,10 +495,11 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
 
     std::size_t instruction_count = 0;
     std::vector<std::size_t> loop_indices;
-    std::function<bool(const std::vector<Token>&, std::size_t, std::size_t, std::size_t)>
+    std::function<bool(const Program&, std::size_t, std::size_t, std::size_t)>
         execute;
-    execute = [&](const std::vector<Token>& tokens, std::size_t begin_index,
+    execute = [&](const Program& program_to_run, std::size_t begin_index,
                   std::size_t end_index, std::size_t call_depth) {
+        const std::vector<Token>& tokens = program_to_run.tokens;
         for (std::size_t token_index = begin_index; token_index < end_index; ++token_index) {
             const Token& token = tokens[token_index];
             if (++instruction_count > limits_.max_instructions) {
@@ -405,7 +514,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 if (call_depth >= limits_.max_call_depth) {
                     return fail(token, "call depth limit exceeded");
                 }
-                if (!execute(definition->second, 0, definition->second.size(),
+                if (!execute(definition->second, 0, definition->second.tokens.size(),
                              call_depth + 1)) return false;
             } else if (const auto constant = constants.find(token.text);
                        constant != constants.end()) {
@@ -514,17 +623,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     break;
                 }
                 case BuiltinWordId::Times: {
-                    std::size_t block_end = token_index + 1;
-                    std::size_t nesting = 1;
-                    for (; block_end < end_index; ++block_end) {
-                        const Token& candidate_token = tokens[block_end];
-                        if (candidate_token.kind != TokenKind::Word) continue;
-                        if (candidate_token.text == "times") ++nesting;
-                        else if (candidate_token.text == "end" && --nesting == 0) break;
-                    }
-                    if (block_end == end_index) {
-                        return fail(token, "'times' is missing 'end'");
-                    }
+                    const std::size_t block_end = program_to_run.match[token_index];
                     if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
                         return fail(token, "'times' expects a non-negative integer");
                     }
@@ -542,7 +641,8 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     const auto count = static_cast<std::size_t>(requested);
                     for (std::size_t iteration = 0; iteration < count; ++iteration) {
                         loop_indices.push_back(iteration);
-                        const bool ok = execute(tokens, token_index + 1, block_end, call_depth);
+                        const bool ok = execute(program_to_run, token_index + 1,
+                                                block_end, call_depth);
                         loop_indices.pop_back();
                         if (!ok) return false;
                     }
@@ -674,6 +774,33 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     }
                     group_path.pop_back();
                     break;
+                case BuiltinWordId::If: {
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'if' expects a numeric condition");
+                    }
+                    const bool condition = std::get<double>(stack.back()) != 0.0;
+                    stack.pop_back();
+
+                    const std::size_t branch_else =
+                        program_to_run.alternate[token_index];
+                    const std::size_t branch_then = program_to_run.match[token_index];
+                    const std::size_t selected_begin = condition
+                        ? token_index + 1
+                        : (branch_else == Program::no_index ? branch_then : branch_else + 1);
+                    const std::size_t selected_end = condition &&
+                                                     branch_else != Program::no_index
+                        ? branch_else
+                        : branch_then;
+                    if (!execute(program_to_run, selected_begin, selected_end, call_depth)) {
+                        return false;
+                    }
+                    token_index = branch_then;
+                    break;
+                }
+                case BuiltinWordId::Else:
+                    return fail(token, "unexpected 'else'");
+                case BuiltinWordId::Then:
+                    return fail(token, "unexpected 'then'");
                 }
             }
 
@@ -684,20 +811,20 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         return true;
     };
 
-    if (!execute(program, 0, program.size(), 0)) return result;
+    if (!execute(*prepared_program, 0, prepared_program->tokens.size(), 0)) return result;
 
     if (!group_path.empty()) {
-        const Token& end = program.empty()
+        const Token& end = prepared_program->tokens.empty()
             ? Token{TokenKind::Word, "", 0, 1, 1}
-            : program.back();
+            : prepared_program->tokens.back();
         fail(end, "'group' is missing 'end-group'");
         return result;
     }
 
     if (!stack.empty()) {
-        const Token& end = program.empty()
+        const Token& end = prepared_program->tokens.empty()
             ? Token{TokenKind::Word, "", 0, 1, 1}
-            : program.back();
+            : prepared_program->tokens.back();
         fail(end, "evaluation ended with values or an unfinished primitive on the stack");
         return result;
     }

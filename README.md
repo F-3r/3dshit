@@ -90,6 +90,7 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `/` | `( a b -- quotient )` | Divide `a` by `b`; division by zero is an error. |
 | `times` ... `end` | `( count -- )` | Repeat the enclosed block `count` times. |
 | `i` | `( -- index )` | Push the zero-based index of the innermost active loop. |
+| `if` ... `else` ... `then` | `( condition -- )` | Execute the first branch when a number is non-zero, otherwise execute the optional `else` branch. |
 | `add` | `( part -- )` | Validate and append the part to the candidate model. |
 | `begin`, `commit` | `( -- )` | Optional transaction markers; the stack must be empty. |
 | `words` | `( -- )` | Emit the built-in words in registry order, followed by user-defined words in lexical order. |
@@ -119,6 +120,22 @@ may be nested, and `i` refers to the innermost loop:
 end
 ```
 
+Conditionals consume a numeric condition: zero is false and any non-zero number
+is true. `else` is optional, conditionals may nest, and they work inside user
+definitions and repetition blocks. Conditional markers are checked throughout
+the complete file before execution, including skipped branches, while words in
+an unselected branch are not executed. Mixed conditional and repetition nesting
+is bounded by the configured control-depth limit:
+
+```forth
+i if
+  cube
+else
+  sphere
+then
+add
+```
+
 Introspection output is returned separately from diagnostics, so it does not affect
 the value stack. For example, `words`, `"cube" describe`, and `validate` can be
 used inside an evaluation without changing the resulting model. `describe` rejects
@@ -145,6 +162,9 @@ generate a rising sequence from a compact source file.
 
 `examples/constants-staircase.3dshit` gives the repeated layout and palette
 readable names, so changing a single constant reshapes or recolors the model.
+
+`examples/conditional-parade.3dshit` uses nested conditionals inside repetition
+to select a sphere leader, cone guide, and cube column from the loop index.
 
 Group related parts with `"name" group ... end-group`. Groups may nest up to the
 configured group-depth limit. Each part records the active outer-to-inner group

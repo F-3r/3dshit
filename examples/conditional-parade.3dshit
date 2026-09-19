@@ -1,0 +1,32 @@
+\ Nested conditionals choose a distinct leader, guide, and marching column.
+8 constant figure-count
+0.72 constant spacing
+"#f43f5e" constant leader-color
+"#fbbf24" constant guide-color
+"#38bdf8" constant column-color
+
+begin
+
+plane
+  "parade-ground" name
+  2.5 -0.55 0 position
+  6.4 0.15 2.6 scale
+  "#172033" color
+add
+
+figure-count times
+  i if
+    i 1 - if
+      cube "column" name column-color color
+    else
+      cone "guide" name guide-color color
+    then
+  else
+    sphere "leader" name leader-color color
+  then
+  i spacing * 0.35 -0.1 position
+  0.7 0.7 0.7 scale
+  add
+end
+
+commit

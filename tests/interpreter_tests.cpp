@@ -290,6 +290,126 @@ void rejects_invalid_or_unbounded_repetition_atomically() {
     assert(model.size() == 1);
 }
 
+void evaluates_nested_conditionals() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+: choose-shape
+  i if
+    i 1 - if cube else cone then
+  else
+    sphere
+  then
+;
+3 times choose-shape i 2 * 0 0 position add end
+)", model);
+    assert(result.ok());
+    assert(model.size() == 3);
+    assert(model.parts()[0].primitive == Primitive::Sphere);
+    assert(model.parts()[1].primitive == Primitive::Cone);
+    assert(model.parts()[2].primitive == Primitive::Cube);
+    assert(model.parts()[2].transform.position.x == 4.0F);
+
+    // A skipped branch has no runtime effects, including unknown words and
+    // stack errors, while either non-zero sign selects the true branch.
+    assert(evaluate("0 if unknown-word else cube add then", model));
+    assert(model.size() == 1);
+    assert(model.parts()[0].primitive == Primitive::Cube);
+    assert(evaluate("-2 if sphere add else unknown-word then", model));
+    assert(model.size() == 1);
+    assert(model.parts()[0].primitive == Primitive::Sphere);
+
+    // Conditions compose with immutable constants and arithmetic, and a false
+    // conditional without an else branch has no effect.
+    assert(evaluate("2 constant n n 1 - if cone add then", model));
+    assert(model.size() == 1 && model.parts()[0].primitive == Primitive::Cone);
+    assert(evaluate("0 if sphere add then cube add", model));
+    assert(model.size() == 1 && model.parts()[0].primitive == Primitive::Cube);
+
+    // Control-looking constant names are syntactic data. They must neither
+    // participate in matching nor execute when their branch is skipped.
+    assert(evaluate("0 if 1 constant if else cube add then", model));
+    assert(model.size() == 1 && model.parts()[0].primitive == Primitive::Cube);
+    assert(evaluate("1 if cube add else 1 constant then then", model));
+    assert(model.size() == 1 && model.parts()[0].primitive == Primitive::Cube);
+    assert(evaluate("0 if 1 constant times else sphere add then", model));
+    assert(model.size() == 1 && model.parts()[0].primitive == Primitive::Sphere);
+    assert(evaluate("1 times 0 if 1 constant end else cone add then end", model));
+    assert(model.size() == 1 && model.parts()[0].primitive == Primitive::Cone);
+
+    // A constant named `constant` is still only one declaration. In a skipped
+    // branch the following control marker must retain its executable role.
+    assert(evaluate("0 if 1 constant constant if then else sphere add then", model));
+    assert(model.size() == 1 && model.parts()[0].primitive == Primitive::Sphere);
+    assert(evaluate("0 times 1 constant constant times end end cube add", model));
+    assert(model.size() == 1 && model.parts()[0].primitive == Primitive::Cube);
+}
+
+void rejects_malformed_conditionals_atomically() {
+    ModelDocument model;
+    assert(evaluate("cube add", model));
+
+    const auto check = [&](std::string_view source, std::string_view message,
+                           std::size_t line, std::size_t column) {
+        const auto result = evaluate(source, model);
+        assert(!result);
+        assert(result.diagnostics.size() == 1);
+        assert(result.diagnostics[0].message == message);
+        assert(result.diagnostics[0].line == line);
+        if (result.diagnostics[0].column != column) {
+            std::cerr << "unexpected diagnostic column for '" << source << "': got "
+                      << result.diagnostics[0].column << ", expected " << column << '\n';
+        }
+        assert(result.diagnostics[0].column == column);
+        assert(model.size() == 1);
+        assert(model.parts()[0].primitive == Primitive::Cube);
+    };
+    check("if then", "'if' expects a numeric condition", 1, 1);
+    check("0 if\n cube add", "'if' is missing 'then'", 1, 3);
+    check("0 if cube add else sphere add else cone add then",
+          "conditional has multiple 'else' markers", 1, 31);
+    check("0 if cube add then\nelse", "unexpected 'else'", 2, 1);
+    check("0 if cube add then\nthen", "unexpected 'then'", 2, 1);
+
+    // Structural validation happens before execution, including definitions
+    // that are never called and branches that are never selected.
+    check("0 if cube add else 1 if sphere add then",
+          "'if' is missing 'then'", 1, 3);
+    check(": unused 0 if cube add ; cube add",
+          "'if' is missing 'then'", 1, 12);
+    check("0 times 1 if cube add end",
+          "unexpected 'end'", 1, 23);
+
+    // A selected control-word constant name reaches normal constant collision
+    // validation without confusing structural preflight.
+    check("1 if 1 constant if then", "cannot define constant 'if'", 1, 17);
+    check("1 times 1 constant end end", "cannot define constant 'end'", 1, 20);
+
+    Interpreter few_instructions({100, 32, 8, 128, 2, 8});
+    const auto expensive = few_instructions.evaluate(
+        "1 if sphere add else cube add then", model);
+    assert(!expensive);
+    assert(expensive.diagnostics[0].message == "instruction limit exceeded");
+    assert(model.size() == 1);
+
+    InterpreterLimits shallow_limits;
+    shallow_limits.max_control_depth = 2;
+    Interpreter shallow_control(shallow_limits);
+    const auto just_over = shallow_control.evaluate(
+        "1 if 1 times 1 if sphere add then end then", model);
+    assert(!just_over);
+    assert(just_over.diagnostics.size() == 1);
+    assert(just_over.diagnostics[0].message == "control depth limit exceeded");
+    assert(model.size() == 1 && model.parts()[0].primitive == Primitive::Cube);
+
+    // The same mixed nesting exactly at the configured bound is accepted.
+    shallow_limits.max_control_depth = 3;
+    Interpreter exact_control(shallow_limits);
+    const auto exact = exact_control.evaluate(
+        "1 if 1 times 1 if sphere add then end then", model);
+    assert(exact.ok());
+    assert(model.size() == 1 && model.parts()[0].primitive == Primitive::Sphere);
+}
+
 void rejects_invalid_or_unbounded_definitions() {
     ModelDocument model;
     assert(evaluate("cube add", model));
@@ -339,7 +459,7 @@ validate
     assert(result.output.size() == 4);
     assert(result.output[0].starts_with("cube wedge cylinder cone sphere plane "));
     assert(result.output[0].ends_with(
-        "validate constant group end-group a-shape z-shape"));
+        "validate constant group end-group if else then a-shape z-shape"));
     assert(result.output[1] == "cube ( -- part ) Create a cube.");
     assert(result.output[2] == "a-shape ( user-defined )");
     assert(result.output[3] == "valid model: 1 part");
@@ -571,6 +691,38 @@ void complex_examples_evaluate() {
     check("examples/starfighter.3dshit", 23);
     check("examples/spiral-tower.3dshit", 18);
     check("examples/versioned-signal.3dshit", 8);
+    const ModelDocument parade = load("examples/conditional-parade.3dshit");
+    assert(parade.size() == 9);
+    const Part& ground = parade.parts()[0];
+    assert(ground.primitive == Primitive::Plane);
+    assert(ground.name == "parade-ground");
+    assert(ground.transform.position == (Vec3{2.5F, -0.55F, 0.0F}));
+    assert(ground.transform.scale == (Vec3{6.4F, 0.15F, 2.6F}));
+    assert(close(ground.color.r, 23.0F / 255.0F));
+    assert(close(ground.color.g, 32.0F / 255.0F));
+    assert(close(ground.color.b, 51.0F / 255.0F));
+    for (std::size_t index = 0; index < 8; ++index) {
+        const Part& figure = parade.parts()[index + 1];
+        const Primitive expected_primitive = index == 0 ? Primitive::Sphere
+            : index == 1 ? Primitive::Cone : Primitive::Cube;
+        const std::string expected_name = index == 0 ? "leader"
+            : index == 1 ? "guide" : "column";
+        assert(figure.primitive == expected_primitive);
+        assert(figure.name == expected_name);
+        assert(close(figure.transform.position.x, static_cast<float>(index) * 0.72F));
+        assert(close(figure.transform.position.y, 0.35F));
+        assert(close(figure.transform.position.z, -0.1F));
+        assert(figure.transform.scale == (Vec3{0.7F, 0.7F, 0.7F}));
+        const Color expected_color = index == 0
+            ? Color{244.0F / 255.0F, 63.0F / 255.0F, 94.0F / 255.0F, 1.0F}
+            : index == 1
+                ? Color{251.0F / 255.0F, 191.0F / 255.0F, 36.0F / 255.0F, 1.0F}
+                : Color{56.0F / 255.0F, 189.0F / 255.0F, 248.0F / 255.0F, 1.0F};
+        assert(close(figure.color.r, expected_color.r));
+        assert(close(figure.color.g, expected_color.g));
+        assert(close(figure.color.b, expected_color.b));
+        assert(close(figure.color.a, expected_color.a));
+    }
 
     const ModelDocument robot = load("examples/grouped-robot.3dshit");
     assert(robot.size() == 6);
@@ -631,6 +783,8 @@ int main() {
     rejects_invalid_arithmetic_atomically();
     evaluates_bounded_repetition();
     rejects_invalid_or_unbounded_repetition_atomically();
+    evaluates_nested_conditionals();
+    rejects_malformed_conditionals_atomically();
     rejects_invalid_or_unbounded_definitions();
     supports_deterministic_introspection();
     evaluates_scoped_constants();
