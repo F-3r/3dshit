@@ -1,0 +1,21 @@
+begin
+
+plane "base" name
+  0 0 0 position
+  7 1 4 scale
+  "#263445" color
+add
+
+12 times
+  cube
+    i 1 2 / * 3 -
+    i 1 4 / * 1 4 / +
+    i 1 10 / * 1 2 / -
+    position
+    4 5 / 1 2 / 6 5 / scale
+    0 0 i 5 * rotation
+    i 11 / 2 5 / 1 i 22 / - color
+  add
+end
+
+commit

@@ -29,6 +29,8 @@ struct InterpreterLimits {
     std::size_t max_string_bytes{16'384};
     std::size_t max_instructions{65'536};
     std::size_t max_call_depth{64};
+    std::size_t max_loop_iterations{4'096};
+    std::size_t max_loop_depth{64};
 };
 
 class Interpreter {

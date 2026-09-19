@@ -156,6 +156,65 @@ void rejects_invalid_arithmetic_atomically() {
     check("1e308 1e308 *", "'*' produced a non-finite result");
 }
 
+void evaluates_bounded_repetition() {
+    ModelDocument model;
+    const auto result = evaluate(
+        "4 times cube i 2 * 0 0 position add end",
+        model);
+    assert(result.ok());
+    assert(model.size() == 4);
+    for (std::size_t index = 0; index < model.size(); ++index) {
+        assert(close(model.parts()[index].transform.position.x,
+                     static_cast<float>(index * 2)));
+    }
+
+    assert(evaluate("2 times 3 times cube add end end", model));
+    assert(model.size() == 6);
+    assert(evaluate("0 times cube add end", model));
+    assert(model.empty());
+    assert(evaluate(": pair 2 times sphere add end ; pair", model));
+    assert(model.size() == 2);
+}
+
+void rejects_invalid_or_unbounded_repetition_atomically() {
+    ModelDocument model;
+    assert(evaluate("cube add", model));
+
+    const auto check = [&](std::string_view source, std::string_view message) {
+        const auto result = evaluate(source, model);
+        assert(!result);
+        assert(result.diagnostics.size() == 1);
+        assert(result.diagnostics[0].message == message);
+        assert(model.size() == 1);
+        assert(model.parts()[0].primitive == Primitive::Cube);
+    };
+    check("times end", "'times' expects a non-negative integer");
+    check("-1 times end", "'times' expects a non-negative integer");
+    check("1.5 times end", "'times' expects a non-negative integer");
+    check("i", "'i' requires an active loop");
+    check("1 times cube add", "'times' is missing 'end'");
+    check("end", "unexpected 'end'");
+
+    Interpreter few_repetitions({100, 32, 8, 128, 100, 8, 2, 8});
+    const auto excessive = few_repetitions.evaluate("3 times cube add end", model);
+    assert(!excessive);
+    assert(excessive.diagnostics[0].message == "repetition limit exceeded");
+    assert(model.size() == 1);
+
+    Interpreter shallow_loops({100, 32, 8, 128, 100, 8, 8, 1});
+    const auto nested = shallow_loops.evaluate(
+        "1 times 1 times cube add end end", model);
+    assert(!nested);
+    assert(nested.diagnostics[0].message == "loop depth limit exceeded");
+    assert(model.size() == 1);
+
+    Interpreter few_instructions({100, 32, 8, 128, 4, 8, 8, 8});
+    const auto expensive = few_instructions.evaluate("3 times cube add end", model);
+    assert(!expensive);
+    assert(expensive.diagnostics[0].message == "instruction limit exceeded");
+    assert(model.size() == 1);
+}
+
 void rejects_invalid_or_unbounded_definitions() {
     ModelDocument model;
     assert(evaluate("cube add", model));
@@ -288,6 +347,7 @@ void complex_examples_evaluate() {
 
     check("examples/castle.3dshit", 27);
     check("examples/arithmetic-garden.3dshit", 15);
+    check("examples/repetition-staircase.3dshit", 13);
     check("examples/starfighter.3dshit", 23);
     check("examples/spiral-tower.3dshit", 18);
 }
@@ -303,6 +363,8 @@ int main() {
     evaluates_reusable_definitions();
     evaluates_numeric_arithmetic();
     rejects_invalid_arithmetic_atomically();
+    evaluates_bounded_repetition();
+    rejects_invalid_or_unbounded_repetition_atomically();
     rejects_invalid_or_unbounded_definitions();
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();

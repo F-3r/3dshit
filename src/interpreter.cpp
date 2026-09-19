@@ -43,6 +43,9 @@ enum class BuiltinWordId {
     Minus,
     Multiply,
     Divide,
+    Times,
+    LoopIndex,
+    End,
 };
 
 struct BuiltinWord {
@@ -65,7 +68,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 20> words_{{
+    const std::array<BuiltinWord, 23> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -86,6 +89,9 @@ private:
         {"-", "( a b -- difference )", "Subtract b from a.", BuiltinWordId::Minus},
         {"*", "( a b -- product )", "Multiply two numbers.", BuiltinWordId::Multiply},
         {"/", "( a b -- quotient )", "Divide a by b.", BuiltinWordId::Divide},
+        {"times", "( count -- )", "Repeat a block count times.", BuiltinWordId::Times},
+        {"i", "( -- index )", "Push the current loop index.", BuiltinWordId::LoopIndex},
+        {"end", "( -- )", "End a repetition block.", BuiltinWordId::End},
     }};
 };
 
@@ -317,9 +323,13 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     };
 
     std::size_t instruction_count = 0;
-    std::function<bool(const std::vector<Token>&, std::size_t)> execute;
-    execute = [&](const std::vector<Token>& tokens, std::size_t call_depth) {
-        for (const Token& token : tokens) {
+    std::vector<std::size_t> loop_indices;
+    std::function<bool(const std::vector<Token>&, std::size_t, std::size_t, std::size_t)>
+        execute;
+    execute = [&](const std::vector<Token>& tokens, std::size_t begin_index,
+                  std::size_t end_index, std::size_t call_depth) {
+        for (std::size_t token_index = begin_index; token_index < end_index; ++token_index) {
+            const Token& token = tokens[token_index];
             if (++instruction_count > limits_.max_instructions) {
                 return fail(token, "instruction limit exceeded");
             }
@@ -332,7 +342,8 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 if (call_depth >= limits_.max_call_depth) {
                     return fail(token, "call depth limit exceeded");
                 }
-                if (!execute(definition->second, call_depth + 1)) return false;
+                if (!execute(definition->second, 0, definition->second.size(),
+                             call_depth + 1)) return false;
             } else {
                 const BuiltinWord* word = builtin_words().find(token.text);
                 if (!word) return fail(token, "unknown word '" + token.text + "'");
@@ -431,6 +442,50 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     stack.back() = value;
                     break;
                 }
+                case BuiltinWordId::Times: {
+                    std::size_t block_end = token_index + 1;
+                    std::size_t nesting = 1;
+                    for (; block_end < end_index; ++block_end) {
+                        const Token& candidate_token = tokens[block_end];
+                        if (candidate_token.kind != TokenKind::Word) continue;
+                        if (candidate_token.text == "times") ++nesting;
+                        else if (candidate_token.text == "end" && --nesting == 0) break;
+                    }
+                    if (block_end == end_index) {
+                        return fail(token, "'times' is missing 'end'");
+                    }
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'times' expects a non-negative integer");
+                    }
+                    const double requested = std::get<double>(stack.back());
+                    if (requested < 0.0 || std::trunc(requested) != requested) {
+                        return fail(token, "'times' expects a non-negative integer");
+                    }
+                    if (requested > static_cast<double>(limits_.max_loop_iterations)) {
+                        return fail(token, "repetition limit exceeded");
+                    }
+                    if (loop_indices.size() >= limits_.max_loop_depth) {
+                        return fail(token, "loop depth limit exceeded");
+                    }
+                    stack.pop_back();
+                    const auto count = static_cast<std::size_t>(requested);
+                    for (std::size_t iteration = 0; iteration < count; ++iteration) {
+                        loop_indices.push_back(iteration);
+                        const bool ok = execute(tokens, token_index + 1, block_end, call_depth);
+                        loop_indices.pop_back();
+                        if (!ok) return false;
+                    }
+                    token_index = block_end;
+                    break;
+                }
+                case BuiltinWordId::LoopIndex:
+                    if (loop_indices.empty()) {
+                        return fail(token, "'i' requires an active loop");
+                    }
+                    stack.emplace_back(static_cast<double>(loop_indices.back()));
+                    break;
+                case BuiltinWordId::End:
+                    return fail(token, "unexpected 'end'");
                 }
             }
 
@@ -441,7 +496,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         return true;
     };
 
-    if (!execute(program, 0)) return result;
+    if (!execute(program, 0, program.size(), 0)) return result;
 
     if (!stack.empty()) {
         const Token& end = program.empty()

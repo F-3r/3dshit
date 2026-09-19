@@ -40,6 +40,8 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `-` | `( a b -- difference )` | Subtract `b` from `a`. |
 | `*` | `( a b -- product )` | Multiply two numbers. |
 | `/` | `( a b -- quotient )` | Divide `a` by `b`; division by zero is an error. |
+| `times` ... `end` | `( count -- )` | Repeat the enclosed block `count` times. |
+| `i` | `( -- index )` | Push the zero-based index of the innermost active loop. |
 | `add` | `( part -- )` | Validate and append the part to the candidate model. |
 | `begin`, `commit` | `( -- )` | Optional transaction markers; the stack must be empty. |
 
@@ -54,11 +56,22 @@ red-cube 0 1 0 position add
 
 Execution is bounded by instruction-count and call-depth limits, including recursive user words.
 Arithmetic rejects non-numeric operands, division by zero, and non-finite results.
+Repetition counts must be non-negative integers within the configured limit. Loops
+may be nested, and `i` refers to the innermost loop:
+
+```forth
+8 times
+  cube i 0.6 * 0 0 position add
+end
+```
 
 `examples/spiral-tower.3dshit` demonstrates repeated construction with `dup`: one unfinished cube remains on the stack as a template while independently transformed copies are added as successive tower levels.
 
 `examples/arithmetic-garden.3dshit` uses all four arithmetic words to derive the
 positions, scales, and rotations of a small symmetrical monument.
+
+`examples/repetition-staircase.3dshit` combines `times`, `i`, and arithmetic to
+generate a rising sequence from a compact source file.
 
 ## Source and vendored dependency layout
 
