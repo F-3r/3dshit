@@ -58,13 +58,21 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 - [x] Extend the word registry with per-evaluation user definitions.
 - [x] Document every implemented word with its stack effect.
 - [x] Add primitive words for cube, wedge, cylinder, cone, sphere, and plane.
+- [x] Add more low-poly primitive shapes, starting with torus, capsule, pipe/ring, and rounded box; verified by [examples/primitive-gallery.3dshit](examples/primitive-gallery.3dshit), [primitive-gallery.png](docs/verification/primitive-gallery.png), and `make test-core`.
+- [x] Define deterministic, bounded parameters for generated primitive geometry; verified by `make test-core` and the primitive-gallery inspection artifact.
+- [x] Add optional postfix parameters with compatibility-preserving defaults to primitive families; see [examples/primitive-gallery.3dshit](examples/primitive-gallery.3dshit), [Parameterized primitive design](docs/parameterized-primitives.md), and the primitive-gallery screenshot/inspection evidence.
 - [x] Add transform words for position, rotation, and scale.
 - [x] Add a pivot transform word.
+- [x] Add mirror operations across local X, Y, and Z axes; verified by the primitive-gallery screenshot and inspection artifact.
+- [x] Add symmetry helpers for radial and planar repeated arrangements; verified by the same fixture and `make test-core`.
+- [x] Preserve predictable part IDs, names, and group paths when mirror/symmetry expands geometry; verified by stable-name inspection assertions.
 - [x] Add flat-color words using hexadecimal and numeric color values.
 - [x] Add duplication with `dup`.
 - [x] Add naming.
 - [x] Add comments.
 - [x] Add reusable `: name ... ;` definitions.
+- [x] Add composable component definitions, instances, and postfix component `add` operations; see [examples/component-showcase.3dshit](examples/component-showcase.3dshit), [Component composition design](docs/component-composition.md), and [component-showcase.png](docs/verification/component-showcase.png).
+- [x] Add per-part opacity and blend modes for mixed opaque/translucent assets; see [examples/transparency-study.3dshit](examples/transparency-study.3dshit), [Per-part transparency design](docs/per-part-transparency.md), and [transparency-study.png](docs/verification/transparency-study.png).
 - [x] Add numeric arithmetic with `+`, `-`, `*`, and `/`.
 - [x] Add bounded repetition with `times`, `i`, and `end`.
 - [x] Add grouping.
@@ -104,14 +112,12 @@ commit
 - [x] Add deterministic exit codes for the implemented CLI commands.
 - [x] Add limits for tokens, stack depth, string size, and model part count.
 - [x] Add explicit instruction and call-depth limits.
-- [ ] Add an explicit total-memory limit.
 - [x] Exclude network, process execution, and unrestricted filesystem words.
 
 ### Intended interfaces
 
 ```sh
 3dshit live model.3dshit
-3dshit build model.3dshit --output model.glb
 3dshit render model.3dshit --output preview.png
 3dshit inspect model.3dshit --json
 ```
@@ -124,44 +130,45 @@ commit
 - [x] Add an orbiting perspective camera controlled by the mouse.
 - [x] Render a ground grid and world axes.
 - [x] Preserve the preview camera across successful reloads.
+- [x] Pick the nearest rendered part with the mouse and show its stable part ID.
+- [x] Select and highlight groups with Shift-click, including group inspection.
+- [x] Keep camera orbit gestures distinct from click selection.
 - [x] Keep the last valid model visible after a script error.
 - [x] Display concise parse, runtime, and validation errors as an overlay.
 - [x] Add orthographic and fixed camera modes through DSL words
 - [x] Support fixed-size frame capture for tests and agent inspection.
+- [x] Add scripted camera poses and capture checkpoints for deterministic multi-view and animation exports; see [examples/capture-turntable.3dshit](examples/capture-turntable.3dshit), [Scripted camera and capture design](docs/scripted-capture.md), [capture-turntable/manifest.json](docs/verification/capture-turntable/manifest.json), and [capture-turntable.mp4](docs/verification/capture-turntable.mp4).
+- [x] Add stable asset framing, anchors, bounds fitting, and capture-set consistency; see [examples/capture-turntable.3dshit](examples/capture-turntable.3dshit), [Asset framing and anchors](docs/asset-framing.md), and the capture-turntable PNG set.
 - [x] Make frame capture fully deterministic in the pinned ARM64 Linux/Xvfb capture environment; document visual-only portability across other drivers.
 - [x] Add simple Lighting controls through DSL (sun position, intensity, etc)
+- [x] Document stylized material and lighting recipes for gum, glossy, rim-lit, glass, outline, and shadow styles; evaluate optional post-processing separately; see [examples/stylized-recipes.3dshit](examples/stylized-recipes.3dshit), [Stylized rendering recipes](docs/stylized-rendering-recipes.md), and [stylized-recipes.png](docs/verification/stylized-recipes.png).
+- [ ] **Not now:** Add optional precise floor-shadow layers with independent PNG export; see [Precise floor-shadow export](docs/precise-shadow-export.md).
 
 ### Material and realtime-lighting follow-up
 
-- [ ] Replace the current per-part tint with a shared forward shader that uses
+- [x] Replace the current per-part tint with a shared forward shader that uses
   transformed mesh normals for realtime directional lighting.
-- [ ] Ship a built-in neutral 1x1 albedo and soft-plastic material defaults
+- [x] Ship a built-in neutral 1x1 albedo and soft-plastic material defaults
   (non-metallic, moderately rough, low specular); do not require external
   material files for PNG output.
-- [ ] Keep live preview and PNG capture on the exact same shader, material, and
+- [x] Keep live preview and PNG capture on the exact same shader, material, and
   draw path.
-- [ ] Store material style as renderer-independent metadata with a global
+- [x] Store material style as renderer-independent metadata with a global
   default and reserved per-part override slots for future DSL words.
-- [ ] Add a lighting/material example, JSON inspection assertions, and a
+- [x] Add a lighting/material example, JSON inspection assertions, and a
   versioned ARM64/Xvfb screenshot proving visible face shading and preview/PNG
   parity.
-- [ ] Evaluate contact shadows and ambient occlusion as a separate follow-up
+- [x] Evaluate contact shadows and ambient occlusion as a separate follow-up; see [contact-ao-evaluation.md](docs/contact-ao-evaluation.md) and [stylized-recipes.png](docs/verification/stylized-recipes.png).
   after the base shader is stable.
 
 ## 6. Define scripts and projects
 
 - [x] Use `.3dshit` as the canonical source format.
-- [ ] Define safe, project-relative script inclusion.
-- [ ] Support reusable local libraries of shapes and procedures.
-- [ ] Add deterministic formatting or canonical output where useful.
 - [x] Ensure projects can build without network access.
 - [x] Add representative example scripts and interpreter tests.
-- [ ] Add a formal language conformance test suite.
 
 ## 7. Add output formats
 
-- [ ] Export OBJ as the first simple interchange format.
-- [ ] Export GLB/glTF while preserving flat colors and transforms.
 - [x] Export PNG previews at the viewport's fixed dimensions.
 - [x] Add configurable PNG dimensions and transparency.
 

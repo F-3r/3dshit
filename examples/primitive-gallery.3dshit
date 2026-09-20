@@ -1,0 +1,54 @@
+3dshit 1
+camera-fixed-orthographic
+0.55 1 0.35 light-direction
+0.9 light-intensity
+
+"primitive-gallery" group
+  torus
+    12 sides
+    8 rings
+    0.72 major-radius
+    0.18 tube-radius
+    -2.7 0.8 0 position
+    0 0 90 rotation
+    "#f59e0b" color
+    "torus" name
+    add
+
+  capsule
+    12 sides
+    2.0 0 0 position
+    0.55 1.15 0.55 scale
+    "#38bdf8" color
+    "capsule" name
+    add
+
+  pipe
+    10 sides
+    6 rings
+    0.52 major-radius
+    0.14 tube-radius
+    2.7 0.8 0 position
+    "#a78bfa" color
+    "pipe" name
+    add
+
+  rounded-box
+    3 bevel-segments
+    0.22 corner-radius
+    0 -1.15 0 position
+    4.8 0.28 1.2 scale
+    "#334155" color
+    "rounded-platform" name
+    add
+
+  cube
+    "radial" name
+    0 0.2 2.25 position
+    5 72 radial-add
+
+  sphere
+    "grid" name
+    -3.2 -0.75 -1.8 position
+    2 2 1.2 planar-add
+end-group

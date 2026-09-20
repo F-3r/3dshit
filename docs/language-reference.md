@@ -44,6 +44,10 @@ definitions declared later, cannot be nested, and cannot replace built-ins.
 Constants use `value constant name`; values may be numbers or strings and are
 immutable for that evaluation. Constant names cannot replace built-ins,
 definitions, or earlier constants.
+`component name` marks an existing definition as instantiable. A component
+word pushes a temporary instance; its transform words apply to the instance
+and `add` expands it into ordinary parts. Components may nest and are
+flattened atomically into the candidate model.
 
 Stack notation uses `--` to separate consumed values from produced values.
 `part` means an unfinished primitive. `add` is the operation that commits a
@@ -55,7 +59,7 @@ part to the candidate model.
 
 | Word | Stack effect | Description |
 | --- | --- | --- |
-| `cube`, `wedge`, `cylinder`, `cone`, `sphere`, `plane` | `( -- part )` | Create a primitive. |
+| `cube`, `wedge`, `cylinder`, `cone`, `sphere`, `plane`, `torus`, `capsule`, `pipe`, `rounded-box` | `( -- part )` | Create a primitive. |
 | `name` | `( part string -- part )` | Set the part name. |
 | `position` | `( part x y z -- part )` | Set translation. |
 | `rotation` | `( part x y z -- part )` | Set Euler rotation in degrees. |
@@ -64,6 +68,14 @@ part to the candidate model.
 | `color` | `( part string -- part )` or `( part r g b -- part )` | Set `#RRGGBB`/`#RRGGBBAA` or normalized RGB (each 0..1). |
 | `dup` | `( value -- value value )` | Duplicate the top value. |
 | `add` | `( part -- )` | Validate and append the part to the candidate model, recording the active group path. |
+| `sides`, `rings`, `segments` | `( part integer -- part )` | Set a bounded polygon, ring, or segment count in the inclusive range 3..64. |
+| `top-radius`, `major-radius`, `tube-radius`, `corner-radius` | `( part number -- part )` | Set a bounded primitive radius in the range 0..4. |
+| `bevel-segments` | `( part integer -- part )` | Set rounded-box bevel detail in the range 1..8. |
+| `mirror-x`, `mirror-y`, `mirror-z` | `( part -- part )` | Mirror the unfinished part across its corresponding local axis. |
+| `radial-add` | `( part count degrees -- )` | Add 1..64 deterministic copies around the local Y axis, rotating by `degrees` per copy. |
+| `planar-add` | `( part x-count z-count spacing -- )` | Add a deterministic X/Z grid with counts 1..16 and positive spacing. |
+| `opacity` | `( part number -- part )` | Set per-part opacity in the inclusive range 0..1. |
+| `opaque`, `cutout`, `alpha-blend` | `( part -- part )` | Select the per-part blend mode; alpha parts render after opaque/cutout parts. |
 | `begin`, `commit` | `( -- )` | Optional markers; the value stack must be empty. |
 
 ### Arithmetic and control
@@ -82,6 +94,25 @@ Control markers are checked for matching throughout the complete file before
 execution, including skipped branches. Definitions and loops may nest within
 the configured bounds.
 
+Primitive parameters are optional postfix refinements. Omitting them retains
+the current defaults: cylinders and cones use 20 sides, spheres use 16 rings
+and 16 segments, toruses use 24 major segments and 12 tube sides, and
+rounded boxes use two bevel segments. Copies made by `radial-add` and
+`planar-add` receive deterministic name suffixes and contiguous stable IDs.
+Their active group path is copied unchanged.
+
+Components are fixed-size reusable definitions. For example:
+
+```forth
+: wheel torus 0.5 major-radius add ;
+component wheel
+wheel 2 0 0 position add
+```
+
+The expanded parts retain deterministic definition-local names and group paths;
+component transforms compose with local transforms. Expansion is bounded by the
+existing instruction, call-depth, and part limits.
+
 ### Introspection and viewport metadata
 
 | Word | Stack effect | Description |
@@ -95,6 +126,14 @@ the configured bounds.
 | `camera-fixed-orthographic` | `( -- )` | Fixed orthographic camera. |
 | `light-direction` | `( x y z -- )` | Set a non-zero sun direction; it is normalized. |
 | `light-intensity` | `( intensity -- )` | Set sun intensity in the inclusive range 0..1. |
+| `camera-position`, `camera-target`, `camera-up` | `( x y z -- )` | Set explicit camera vectors. |
+| `camera-fov`, `camera-zoom` | `( value -- )` | Set perspective FOV or orthographic zoom. |
+| `camera-orbit` | `( yaw pitch distance -- )` | Set an explicit orbit camera pose. |
+| `capture` | `( -- )` | Record a bounded model/camera checkpoint for CLI export. |
+| `frame-fit` | `( -- )` | Fit the authored capture framing to model bounds. |
+| `anchor-center`, `anchor-bottom` | `( -- )` | Select the center or bottom-center framing anchor. |
+| `anchor-custom` | `( x y z -- )` | Select a custom framing anchor. |
+| `frame-padding` | `( value -- )` | Set bounded framing padding. |
 
 The last camera word wins. Defaults are orbit-perspective, direction `[0,1,0]`,
 and intensity `1`.
@@ -120,25 +159,31 @@ unchanged. A failed JSON inspection reports `model: null` and a non-empty
 ```text
 3dshit live FILE
 3dshit inspect FILE [--json]
-3dshit render FILE --output OUTPUT.png [--width PIXELS] [--height PIXELS] [--transparent]
-3dshit --once FILE --screenshot OUTPUT.png [--width PIXELS] [--height PIXELS] [--transparent]
+3dshit render FILE --output OUTPUT.png [--captures-dir DIR] [--width PIXELS] [--height PIXELS] [--transparent]
+3dshit --once FILE --screenshot OUTPUT.png [--captures-dir DIR] [--width PIXELS] [--height PIXELS] [--transparent]
 ```
 
 `live` opens the watched interactive viewport and returns the live-app status.
 `inspect` evaluates once and prints introspection output, language, camera,
-lighting, and model count. With `--json`, it prints one JSON object on stdout:
+lighting, material defaults, and model count. With `--json`, it prints one JSON
+object on stdout:
 
 ```json
 {"schemaVersion":1,"ok":true,"languageVersion":1,"output":[],
  "cameraMode":"orbit-perspective","lighting":{"direction":[0,1,0],"intensity":1},
+ "material":{"default":{"metallic":0,"roughness":0.5,"specular":0.25},
+             "perPartOverrides":[]},
  "model":{"partCount":0,"parts":[]},"diagnostics":[]}
 ```
 
 `schemaVersion` is currently `1`. `model`, `cameraMode`, and `lighting` are
-null after an evaluation failure; `languageVersion` is null only when failure
-occurs before language selection. Each diagnostic has `line`, `column`, and
-`message`. JSON is written to stdout; ordinary diagnostics and CLI errors go to
-stderr.
+null after an evaluation failure; `material` is null with them. The material
+object contains the renderer-independent global default and a list of reserved
+per-part override slots. `languageVersion` is null only when failure occurs
+before language selection. Each diagnostic has `line`, `column`, and `message`.
+Each model part also includes a `parameters` object in JSON inspection so
+automation can verify bounded primitive geometry without depending on raylib.
+JSON is written to stdout; ordinary diagnostics and CLI errors go to stderr.
 
 `render` performs one fixed capture under the viewport renderer. `--output` is
 required and must end in `.png`. `--width` and `--height` default to the
@@ -146,6 +191,10 @@ application defaults and must each be an integer from 16 through 4096.
 `--transparent` preserves transparent background pixels. `--once` is a
 compatibility spelling of the same capture operation, using required
 `--screenshot` instead of `--output`.
+`--captures-dir DIR` additionally writes numbered `capture-NNN.png` files and
+`manifest.json` for each successful `capture` checkpoint; the final output is
+still written to `--output`/`--screenshot`. Checkpoints are discarded when
+evaluation fails.
 
 Exit status is deterministic: `0` means the requested operation succeeded;
 `1` means file I/O, evaluation/validation, window/render initialization, or PNG

@@ -19,6 +19,14 @@ file-read failure also becomes a generation, so older queued work cannot replace
 the last valid model. Generation exhaustion is reported as a fatal internal
 ordering error rather than allowing the 64-bit counter to wrap.
 
+The live viewport supports picking with the mouse. A click selects the nearest
+part under the cursor and shows its numeric part ID in the status bar and its
+primitive, name, group path, transform, color, and hit distance in the
+inspection panel. Shift-click selects the innermost group containing the hit
+part and highlights all of that group's parts. Clicks that move more than a
+small threshold remain camera-orbit gestures; the mouse wheel continues to zoom.
+Selection is viewport state and is cleared after a successful source reload.
+
 Inspect a source file without opening the viewport:
 
 ```sh
@@ -37,8 +45,8 @@ the complete evaluated model, and structured diagnostics:
 ```
 
 The top-level object has `schemaVersion`, `languageVersion`, `ok`, `output`,
-`cameraMode`, `lighting`, `model`, and `diagnostics` fields. `model`,
-`cameraMode`, and `lighting` are `null` after a failed atomic evaluation.
+`cameraMode`, `lighting`, `material`, `model`, and `diagnostics` fields. `model`,
+`cameraMode`, `lighting`, and `material` are `null` after a failed atomic evaluation.
 `languageVersion` is `null` only when tokenization or language selection fails;
 once a compatible version is selected, later evaluation failures retain it.
 
@@ -68,7 +76,7 @@ reports it separately from the JSON `schemaVersion`.
 `examples/versioned-signal.3dshit` is a visibly rendered, explicitly versioned
 example.
 
-The initial language supports `cube`, `wedge`, `cylinder`, `cone`, `sphere`, and `plane`, followed by postfix modifiers and `add`:
+The initial language supports low-poly `cube`, `wedge`, `cylinder`, `cone`, `sphere`, `plane`, `torus`, `capsule`, `pipe`, and `rounded-box` primitives, followed by bounded postfix modifiers and `add`:
 
 ```forth
 begin
@@ -118,6 +126,10 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `camera-fixed-orthographic` | `( -- )` | Select an orthographic viewport whose current pose cannot be moved. |
 | `light-direction` | `( x y z -- )` | Set the normalized sun direction toward the model; zero vectors are rejected. |
 | `light-intensity` | `( intensity -- )` | Set sun intensity in the bounded range 0 through 1. |
+| `sides`, `rings`, `segments`, `top-radius`, `major-radius`, `tube-radius`, `corner-radius`, `bevel-segments` | `( part value -- part )` | Set bounded generated-geometry parameters. |
+| `mirror-x`, `mirror-y`, `mirror-z` | `( part -- part )` | Mirror a part across a local axis. |
+| `radial-add`, `planar-add` | `( part ... -- )` | Add deterministic radial copies or an X/Z grid. |
+| `opacity`, `opaque`, `cutout`, `alpha-blend` | `( part value -- part )` or `( part -- part )` | Set per-part transparency metadata. |
 
 Camera words set evaluation metadata rather than model data: `ModelDocument`
 contains no camera. The last executed camera word wins, and a file without one
@@ -128,17 +140,40 @@ last valid model and camera mode.
 `examples/fixed-orthographic-blocks.3dshit` demonstrates the fixed orthographic
 mode.
 
+Scripted capture metadata is available through `camera-position`, `camera-target`,
+`camera-up`, `camera-fov`, `camera-zoom`, `camera-orbit`, `capture`, `frame-fit`,
+`anchor-center`, `anchor-bottom`, `anchor-custom`, and `frame-padding`. Render
+checkpoints with `--captures-dir DIR`; the command writes numbered PNGs and a
+manifest. See `examples/capture-turntable.3dshit` and
+`docs/verification/capture-turntable/manifest.json`.
+
 Lighting words set renderer metadata rather than model data: `ModelDocument`
 contains no light or raylib types. The direction points from a surface toward
-the sun and is normalized during evaluation. The renderer applies a small
-ambient floor and a deterministic per-part tint based on each part's transformed
-up-facing normal, then shows the sun direction as a viewport marker. This is a
-simple preview model rather than full per-face lighting. Files without lighting
-words use the exactly normalized overhead direction and full intensity. A failed
-reload preserves the last valid lighting settings. See
-`examples/lighting-study.3dshit` for a compact example.
+the sun and is normalized during evaluation. The renderer uses one shared
+forward shader for live preview and PNG capture; it transforms each mesh normal
+with the draw transform, applies directional diffuse and soft-plastic specular
+response, and shows the sun direction as a viewport marker. Files without
+lighting words use the exactly normalized overhead direction and full intensity.
+A failed reload preserves the last valid lighting settings. See
+`examples/lighting-study.3dshit` for a compact lighting example and
+`examples/material-lighting.3dshit` for face shading across cubes, a wedge, and
+a sphere.
+
+Material metadata is renderer-independent. Every document carries a global
+default of non-metallic, moderately rough, low-specular soft plastic, while each
+part has a reserved optional material override slot for future DSL words. The
+current language leaves those override slots empty. JSON inspection reports the
+default and any populated overrides; no external material or texture file is
+needed for PNG output because the renderer supplies a neutral built-in 1x1
+albedo.
 
 Transform order is translation, pivot translation, Z/Y/X rotation, scale, then inverse pivot translation. A zero pivot preserves the original behavior. For example, `cube 0 -0.5 0 pivot 0 0 45 rotation add` rotates a unit cube around the center of its bottom face.
+
+Avoid negative scale values when mirroring rendered primitives. A negative scale
+reverses triangle winding, so back-face culling can make outward surfaces disappear.
+Prefer an equivalent rotation when the primitive is symmetric on the other flipped
+axis. For example, the mirrored roof wedge in `examples/hello.3dshit` uses a
+180-degree Y rotation and positive scale.
 
 Define a reusable word with `: name ... ;`. Definitions are local to one complete-file evaluation, may refer to definitions declared later in the file, and cannot replace built-ins. Nested definitions are rejected. For example:
 
@@ -206,17 +241,19 @@ to select a sphere leader, cone guide, and cube column from the loop index.
 
 `examples/complex-repeat.3dshit` is a bounded renderer stress fixture: it
 evaluates 256 grouped cubes plus a rotated ground plane and cylinder, cone, and
-sphere markers. The viewport uploads each cached raylib primitive mesh once per
-session and reuses that geometry with per-part transforms, pivots, scales, and
-colors; the custom wedge still uses the immediate drawing path. The
-ARM64/Xvfb container test checks the 260-part inspection and exact five-upload,
-five-unload cache log alongside its PNG.
+sphere markers. The viewport uploads each of the six cached raylib primitive
+meshes once per session and reuses that geometry with per-part transforms,
+pivots, scales, colors, and the shared forward shader. The ARM64/Xvfb container
+test checks the 260-part inspection and exact six-upload, six-unload cache log
+alongside its PNG.
 
 Group related parts with `"name" group ... end-group`. Groups may nest up to the
 configured group-depth limit. Each part records the active outer-to-inner group
 path when `add` commits it; grouping does not change transforms or rendering.
 Unmatched markers and empty names fail the complete evaluation atomically. See
 `examples/grouped-robot.3dshit` for a model organized into body and limb groups.
+`examples/4x4-suv.3dshit` is a compact low-poly off-road SUV assembled from
+primitive body panels, glass, roof rails, lights, hubs, and four driven wheels.
 
 ## Bounded adversarial inputs
 

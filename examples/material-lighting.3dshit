@@ -1,0 +1,15 @@
+3dshit 1
+camera-fixed-orthographic
+0.7 1 0.4 light-direction
+0.9 light-intensity
+
+begin
+plane 0 -0.6 0 position 8 0.1 5 scale "#1b2433" color add
+
+cube -2.6 0.7 0 position 1.35 1.35 1.35 scale 0 28 0 rotation "#f97316" color add
+cube 0 0.7 0 position 1.35 1.35 1.35 scale 0 -18 0 rotation "#22d3ee" color add
+cube 2.6 0.7 0 position 1.35 1.35 1.35 scale 0 -58 0 rotation "#a78bfa" color add
+
+wedge -1.3 2.45 0 position 0.9 0.9 0.9 scale 0 22 0 rotation "#facc15" color add
+sphere 1.3 2.45 0 position 0.9 0.9 0.9 scale "#4ade80" color add
+commit

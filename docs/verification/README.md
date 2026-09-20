@@ -4,6 +4,24 @@ This directory contains checked-in visual evidence for completed roadmap work.
 Each image is captured from the current source with the hardened ARM64 Linux
 container and Xvfb workflow documented in `AGENTS.md`.
 
+Current roadmap-slice evidence:
+
+- `primitive-gallery.png` and `primitive-gallery.inspect.json` cover torus,
+  capsule, pipe, rounded-box, bounded postfix parameters, local mirroring,
+  radial copies, planar grids, and stable names/IDs.
+- `component-showcase.png` and `component-showcase.inspect.json` cover
+  flattened reusable components and deterministic component expansion.
+- `transparency-study.png` and `transparency-study.inspect.json` cover mixed
+  opaque, cutout, and alpha-blended parts with per-part opacity.
+- `stylized-recipes.png` and `stylized-recipes.inspect.json` cover the
+  documented gum, glossy, glass, and fixed-sun recipes. This is also the
+  baseline evidence for the separate contact-shadow/AO evaluation.
+- `capture-turntable.png`, `capture-turntable.inspect.json`, and
+  `capture-turntable/manifest.json` cover scripted camera checkpoints,
+  deterministic bounds fitting, bottom anchors, and numbered multi-view
+  exports. The three numbered PNGs are the capture-set visual proof;
+  `capture-turntable.mp4` is the short temporal proof from the same fixture.
+
 - `constants-staircase.png`: immutable constants driving the staircase layout,
   rotations, and palette in `examples/constants-staircase.3dshit`.
 - `grouped-robot.png`: nested `robot/body`, `robot/arms`, and `robot/legs`
@@ -27,6 +45,11 @@ container and Xvfb workflow documented in `AGENTS.md`.
 - `lighting-study.inspect.json`: the corresponding in-container CLI inspection;
   it records the normalized lighting direction, intensity, seven parts, and no
   diagnostics.
+- `material-lighting.png` and `material-lighting.inspect.json`: the explicitly
+  versioned fixed-camera material example captured under ARM64 Linux/Xvfb. The
+  image proves visible per-face shading through the shared forward shader; the
+  inspection records the neutral-albedo soft-plastic defaults and empty reserved
+  per-part override list.
 - `adversarial-showcase.png`: the six-part fixed-orthographic showcase rendered
   from `examples/adversarial-showcase.3dshit` under ARM64 Linux/Xvfb. It shows
   the bounded conditional marker sequence, nested group path, and authored
@@ -44,7 +67,7 @@ container and Xvfb workflow documented in `AGENTS.md`.
 - `complex-repeat.inspect.json`: the corresponding inspection; it records 256
   cubes in the `repeat-run` group plus the rotated ground and cylinder, cone,
   and sphere markers with no diagnostics.
-- `complex-repeat.log`: the capture log proving that each of the five reusable
+- `complex-repeat.log`: the capture log proving that each of the six reusable
   primitive meshes was uploaded and unloaded exactly once for the capture.
 - `reference-tour.png` and `reference-tour.inspect.json`: the language-reference
   example rendered and inspected under ARM64 Linux/Xvfb. The inspection records

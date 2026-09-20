@@ -16,8 +16,8 @@ namespace {
 int usage() {
     std::cerr << "usage: 3dshit live FILE\n"
                  "       3dshit inspect FILE [--json]\n"
-                 "       3dshit render FILE --output OUTPUT.png [--width PIXELS] [--height PIXELS] [--transparent]\n"
-                 "       3dshit --once FILE --screenshot OUTPUT.png [--width PIXELS] [--height PIXELS] [--transparent]\n";
+                 "       3dshit render FILE --output OUTPUT.png [--captures-dir DIR] [--width PIXELS] [--height PIXELS] [--transparent]\n"
+                 "       3dshit --once FILE --screenshot OUTPUT.png [--captures-dir DIR] [--width PIXELS] [--height PIXELS] [--transparent]\n";
     return 2;
 }
 
@@ -61,6 +61,35 @@ void write_vec3(std::ostream& output, const threedshit::Vec3& value) {
     output << '[' << value.x << ',' << value.y << ',' << value.z << ']';
 }
 
+void write_material_style(std::ostream& output,
+                          const threedshit::MaterialStyle& material) {
+    output << "{\"metallic\":" << material.metallic
+           << ",\"roughness\":" << material.roughness
+           << ",\"specular\":" << material.specular
+           << ",\"opacity\":" << material.opacity << '}';
+}
+
+void write_primitive_parameters(std::ostream& output,
+                                const threedshit::PrimitiveParameters& parameters) {
+    output << "{\"sides\":" << parameters.sides
+           << ",\"rings\":" << parameters.rings
+           << ",\"segments\":" << parameters.segments
+           << ",\"topRadius\":" << parameters.top_radius
+           << ",\"majorRadius\":" << parameters.major_radius
+           << ",\"tubeRadius\":" << parameters.tube_radius
+           << ",\"cornerRadius\":" << parameters.corner_radius
+           << ",\"bevelSegments\":" << parameters.bevel_segments << '}';
+}
+
+std::string_view asset_anchor_name(threedshit::AssetAnchor anchor) {
+    switch (anchor) {
+    case threedshit::AssetAnchor::Center: return "center";
+    case threedshit::AssetAnchor::BottomCenter: return "bottom-center";
+    case threedshit::AssetAnchor::Custom: return "custom";
+    }
+    return "center";
+}
+
 void write_json_result(const threedshit::EvaluationResult& result,
                        const threedshit::ModelDocument* model) {
     std::cout.imbue(std::locale::classic());
@@ -81,6 +110,17 @@ void write_json_result(const threedshit::EvaluationResult& result,
     } else {
         std::cout << "null";
     }
+    std::cout << ",\"framing\":";
+    if (result.framing) {
+        std::cout << "{\"fit\":" << (result.framing->fit ? "true" : "false")
+                  << ",\"anchor\":";
+        write_json_string(std::cout, asset_anchor_name(result.framing->anchor));
+        std::cout << ",\"custom\":";
+        write_vec3(std::cout, result.framing->custom_anchor);
+        std::cout << ",\"padding\":" << result.framing->padding << '}';
+    } else {
+        std::cout << "null";
+    }
     std::cout << ",\"lighting\":";
     if (result.lighting) {
         std::cout << "{\"direction\":";
@@ -88,6 +128,49 @@ void write_json_result(const threedshit::EvaluationResult& result,
         std::cout << ",\"intensity\":" << result.lighting->intensity << '}';
     } else {
         std::cout << "null";
+    }
+    std::cout << ",\"camera\":";
+    if (result.camera) {
+        std::cout << "{\"position\":";
+        write_vec3(std::cout, result.camera->position);
+        std::cout << ",\"target\":";
+        write_vec3(std::cout, result.camera->target);
+        std::cout << ",\"up\":";
+        write_vec3(std::cout, result.camera->up);
+        std::cout << ",\"fovy\":" << result.camera->fovy
+                  << ",\"zoom\":" << result.camera->zoom << '}';
+    } else {
+        std::cout << "null";
+    }
+    std::cout << ",\"captures\":[";
+    for (std::size_t index = 0; index < result.captures.size(); ++index) {
+        if (index != 0) std::cout << ',';
+        std::cout << "{\"index\":" << index
+                  << ",\"parts\":" << result.captures[index].model.size()
+                  << ",\"cameraMode\":";
+        write_json_string(std::cout,
+                          threedshit::viewport_camera_mode_name(
+                              result.captures[index].camera_mode));
+        std::cout << '}';
+    }
+    std::cout << ']';
+    std::cout << ",\"material\":";
+    if (!model) {
+        std::cout << "null";
+    } else {
+        std::cout << "{\"default\":";
+        write_material_style(std::cout, model->material_default());
+        std::cout << ",\"perPartOverrides\":[";
+        bool first_override = true;
+        for (const threedshit::Part& part : model->parts()) {
+            if (!part.material_override) continue;
+            if (!first_override) std::cout << ',';
+            first_override = false;
+            std::cout << "{\"partId\":" << part.id << ",\"style\":";
+            write_material_style(std::cout, *part.material_override);
+            std::cout << '}';
+        }
+        std::cout << "]}";
     }
     std::cout << ",\"model\":";
     if (!model) {
@@ -101,6 +184,8 @@ void write_json_result(const threedshit::EvaluationResult& result,
             write_json_string(std::cout, threedshit::primitive_name(part.primitive));
             std::cout << ",\"name\":";
             write_json_string(std::cout, part.name);
+            std::cout << ",\"parameters\":";
+            write_primitive_parameters(std::cout, part.parameters);
             std::cout << ",\"groupPath\":[";
             for (std::size_t group_index = 0;
                  group_index < part.group_path.size(); ++group_index) {
@@ -117,7 +202,14 @@ void write_json_result(const threedshit::EvaluationResult& result,
             std::cout << ",\"pivot\":";
             write_vec3(std::cout, part.transform.pivot);
             std::cout << "},\"color\":[" << part.color.r << ',' << part.color.g
-                      << ',' << part.color.b << ',' << part.color.a << "]}";
+                      << ',' << part.color.b << ',' << part.color.a
+                      << "],\"opacity\":" << part.opacity
+                      << ",\"blend\":";
+            write_json_string(std::cout, threedshit::blend_mode_name(part.blend));
+            std::cout << ",\"materialOverride\":";
+            if (part.material_override) write_material_style(std::cout, *part.material_override);
+            else std::cout << "null";
+            std::cout << '}';
         }
         std::cout << "]}";
     }
@@ -181,7 +273,8 @@ int render(int argc, char** argv) {
     bool output_seen = false;
     for (int index = 3; index < argc; ++index) {
         const std::string_view argument = argv[index];
-        if (argument == "--output" || argument == "--width" || argument == "--height") {
+        if (argument == "--output" || argument == "--captures-dir" ||
+            argument == "--width" || argument == "--height") {
             if (index + 1 >= argc) {
                 std::cerr << "3dshit: " << argument << " requires a value\n";
                 return 2;
@@ -194,6 +287,10 @@ int render(int argc, char** argv) {
                 }
                 options.screenshot_path = value;
                 output_seen = true;
+                continue;
+            }
+            if (argument == "--captures-dir") {
+                options.captures_directory = value;
                 continue;
             }
             int& dimension = argument == "--width" ? options.width : options.height;
@@ -231,7 +328,8 @@ int once(int argc, char** argv) {
     bool screenshot_seen = false;
     for (int index = 3; index < argc; ++index) {
         const std::string_view argument = argv[index];
-        if (argument == "--screenshot" || argument == "--width" || argument == "--height") {
+        if (argument == "--screenshot" || argument == "--captures-dir" ||
+            argument == "--width" || argument == "--height") {
             if (index + 1 >= argc) {
                 std::cerr << "3dshit: " << argument << " requires a value\n";
                 return 2;
@@ -244,6 +342,10 @@ int once(int argc, char** argv) {
                 }
                 options.screenshot_path = value;
                 screenshot_seen = true;
+                continue;
+            }
+            if (argument == "--captures-dir") {
+                options.captures_directory = value;
                 continue;
             }
             int& dimension = argument == "--width" ? options.width : options.height;

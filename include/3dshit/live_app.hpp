@@ -11,6 +11,7 @@ inline constexpr int kMaximumViewportDimension = 4096;
 struct LiveAppOptions {
     std::filesystem::path source_path;
     std::optional<std::filesystem::path> screenshot_path;
+    std::optional<std::filesystem::path> captures_directory;
     bool once = false;
     int width = 1280;
     int height = 720;

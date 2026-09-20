@@ -1,0 +1,39 @@
+3dshit 1
+camera-fixed-orthographic
+0.45 1 0.65 light-direction
+1 light-intensity
+
+\ Soft gum: saturated color, broad soft-plastic highlight.
+torus
+  0.56 major-radius
+  0.18 tube-radius
+  -2.1 0.65 0 position
+  "#f43f5e" color
+  "soft-gum" name
+  add
+
+\ Glossy plastic: a bright face and tighter silhouette emphasize the
+\ shared forward shader's specular response.
+rounded-box
+  0.12 corner-radius
+  0.9 0.75 0 position
+  "#f8fafc" color
+  "glossy-plastic" name
+  add
+
+\ Blue glass: alpha blend draws after the opaque recipe samples.
+sphere
+  2.15 0.75 0 position
+  0.75 0.75 0.75 scale
+  "#38bdf8" color
+  0.4 opacity
+  alpha-blend
+  "blue-glass" name
+  add
+
+plane
+  0 -0.5 0 position
+  7 0.1 2.2 scale
+  "#17202a" color
+  "recipe-ground" name
+  add

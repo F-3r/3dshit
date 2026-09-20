@@ -60,6 +60,39 @@ struct ViewportLighting {
     friend bool operator==(const ViewportLighting&, const ViewportLighting&) = default;
 };
 
+struct ViewportCameraState {
+    Vec3 position{5.507F, 4.663F, 5.921F};
+    Vec3 target{0.0F, 0.75F, 0.0F};
+    Vec3 up{0.0F, 1.0F, 0.0F};
+    float fovy{45.0F};
+    float zoom{10.0F};
+
+    friend bool operator==(const ViewportCameraState&, const ViewportCameraState&) = default;
+};
+
+enum class AssetAnchor {
+    Center,
+    BottomCenter,
+    Custom,
+};
+
+struct AssetFraming {
+    bool fit{false};
+    AssetAnchor anchor{AssetAnchor::Center};
+    Vec3 custom_anchor{};
+    float padding{1.25F};
+
+    friend bool operator==(const AssetFraming&, const AssetFraming&) = default;
+};
+
+struct CaptureSnapshot {
+    ModelDocument model;
+    ViewportCameraMode camera_mode{ViewportCameraMode::OrbitPerspective};
+    ViewportLighting lighting{};
+    ViewportCameraState camera{};
+    AssetFraming framing{};
+};
+
 struct EvaluationResult {
     // Set after language selection succeeds. It is null when tokenization or a
     // language declaration fails before a compatible version can be selected.
@@ -70,6 +103,11 @@ struct EvaluationResult {
     std::optional<ViewportCameraMode> camera_mode;
     // Present only after the complete source evaluates successfully.
     std::optional<ViewportLighting> lighting;
+    // Explicit camera controls are viewport metadata, never model parts.
+    std::optional<ViewportCameraState> camera;
+    std::optional<AssetFraming> framing;
+    // Capture snapshots are committed only with a successful evaluation.
+    std::vector<CaptureSnapshot> captures;
 
     [[nodiscard]] bool ok() const noexcept { return diagnostics.empty(); }
     explicit operator bool() const noexcept { return ok(); }
@@ -86,6 +124,7 @@ struct InterpreterLimits {
     std::size_t max_loop_depth{64};
     std::size_t max_group_depth{64};
     std::size_t max_control_depth{64};
+    std::size_t max_captures{64};
     // Kept last so existing positional limit configurations remain valid.
     std::size_t max_source_bytes{1'048'576};
 };

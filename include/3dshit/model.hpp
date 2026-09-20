@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,6 +29,27 @@ struct Color {
     friend bool operator==(const Color&, const Color&) = default;
 };
 
+// Renderer-independent surface controls. These values deliberately describe
+// material response rather than raylib resources, textures, or shader state.
+// The defaults are a restrained soft-plastic surface: non-metallic, moderately
+// rough, and with a low specular response.
+struct MaterialStyle {
+    float metallic{0.0F};
+    float roughness{0.5F};
+    float specular{0.25F};
+    float opacity{1.0F};
+
+    friend bool operator==(const MaterialStyle&, const MaterialStyle&) = default;
+};
+
+enum class BlendMode {
+    Opaque,
+    Cutout,
+    AlphaBlend,
+};
+
+[[nodiscard]] std::string_view blend_mode_name(BlendMode mode) noexcept;
+
 struct Transform {
     Vec3 position{};
     Vec3 rotation{};
@@ -44,12 +66,35 @@ enum class Primitive {
     Cone,
     Sphere,
     Plane,
+    Torus,
+    Capsule,
+    Pipe,
+    RoundedBox,
 };
 
 using PrimitiveType = Primitive;
 using Vector3 = Vec3;
 
 [[nodiscard]] std::string_view primitive_name(Primitive primitive) noexcept;
+
+// Bounded, renderer-independent geometry controls. Zero means "use the
+// primitive default" for family-specific integer controls. The interpreter
+// validates the bounds before a Part reaches the document, while the model
+// validation keeps the invariant true for programmatic callers as well.
+struct PrimitiveParameters {
+    std::uint32_t sides{0};
+    std::uint32_t rings{0};
+    std::uint32_t segments{0};
+    float top_radius{0.0F};
+    float major_radius{0.0F};
+    float tube_radius{0.0F};
+    float corner_radius{0.0F};
+    std::uint32_t bevel_segments{0};
+
+    friend bool operator==(const PrimitiveParameters&, const PrimitiveParameters&) = default;
+};
+
+[[nodiscard]] PrimitiveParameters primitive_default_parameters(Primitive primitive) noexcept;
 
 struct PartDefinition {
     Primitive primitive;
@@ -61,10 +106,10 @@ public:
     PartCatalog() noexcept;
 
     [[nodiscard]] const PartDefinition* find(std::string_view word) const noexcept;
-    [[nodiscard]] const std::array<PartDefinition, 6>& definitions() const noexcept;
+    [[nodiscard]] const std::array<PartDefinition, 10>& definitions() const noexcept;
 
 private:
-    std::array<PartDefinition, 6> definitions_;
+    std::array<PartDefinition, 10> definitions_;
 };
 
 struct Part {
@@ -73,7 +118,13 @@ struct Part {
     std::string name{};
     std::vector<std::string> group_path{};
     Transform transform{};
+    PrimitiveParameters parameters{};
     Color color{};
+    float opacity{1.0F};
+    BlendMode blend{BlendMode::Opaque};
+    // Reserved for future per-part material words. It is intentionally
+    // optional so the global document default remains the common path.
+    std::optional<MaterialStyle> material_override{};
 
     friend bool operator==(const Part&, const Part&) = default;
 };
@@ -81,6 +132,7 @@ struct Part {
 struct ModelDiagnostic {
     std::string message;
     std::size_t part_index{};
+    bool global{false};
 };
 
 class ModelDocument {
@@ -89,9 +141,11 @@ public:
     [[nodiscard]] std::size_t size() const noexcept;
     [[nodiscard]] bool empty() const noexcept;
     [[nodiscard]] const Part* find(PartId id) const noexcept;
+    [[nodiscard]] const MaterialStyle& material_default() const noexcept;
 
     // Assigns a stable, monotonically increasing ID owned by this model.
     PartId add(Part part);
+    void set_material_default(MaterialStyle style) noexcept;
     void clear() noexcept;
     void swap(ModelDocument& other) noexcept;
 
@@ -100,6 +154,7 @@ public:
 private:
     std::vector<Part> parts_;
     PartId next_id_{1};
+    MaterialStyle material_default_{};
 };
 
 void swap(ModelDocument& left, ModelDocument& right) noexcept;

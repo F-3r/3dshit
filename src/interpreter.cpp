@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 
@@ -39,7 +40,12 @@ struct Program {
     std::vector<std::size_t> alternate;
 };
 
-using Value = std::variant<double, std::string, Part>;
+struct ComponentInstance {
+    std::string name;
+    Transform transform{};
+};
+
+using Value = std::variant<double, std::string, Part, ComponentInstance>;
 
 enum class BuiltinWordId {
     Primitive,
@@ -72,6 +78,22 @@ enum class BuiltinWordId {
     CameraMode,
     LightDirection,
     LightIntensity,
+    PrimitiveParameter,
+    MirrorX,
+    MirrorY,
+    MirrorZ,
+    RadialAdd,
+    PlanarAdd,
+    Opacity,
+    BlendMode,
+    CameraVector,
+    CameraFov,
+    CameraZoom,
+    CameraOrbit,
+    Capture,
+    FrameMode,
+    FramePadding,
+    FrameAnchor,
 };
 
 struct BuiltinWord {
@@ -94,13 +116,17 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 38> words_{{
+    const std::array<BuiltinWord, 71> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
         {"cone", "( -- part )", "Create a cone.", BuiltinWordId::Primitive, Primitive::Cone},
         {"sphere", "( -- part )", "Create a sphere.", BuiltinWordId::Primitive, Primitive::Sphere},
         {"plane", "( -- part )", "Create a plane.", BuiltinWordId::Primitive, Primitive::Plane},
+        {"torus", "( -- part )", "Create a torus.", BuiltinWordId::Primitive, Primitive::Torus},
+        {"capsule", "( -- part )", "Create a capsule.", BuiltinWordId::Primitive, Primitive::Capsule},
+        {"pipe", "( -- part )", "Create a pipe ring.", BuiltinWordId::Primitive, Primitive::Pipe},
+        {"rounded-box", "( -- part )", "Create a rounded box.", BuiltinWordId::Primitive, Primitive::RoundedBox},
         {"begin", "( -- )", "Begin a model transaction.", BuiltinWordId::Begin},
         {"commit", "( -- )", "Commit a model transaction.", BuiltinWordId::Commit},
         {"name", "( part string -- part )", "Set the part name.", BuiltinWordId::Name},
@@ -133,6 +159,35 @@ private:
         {"camera-fixed-orthographic", "( -- )", "Use a fixed orthographic viewport camera.", BuiltinWordId::CameraMode},
         {"light-direction", "( x y z -- )", "Set the sun direction toward the model.", BuiltinWordId::LightDirection},
         {"light-intensity", "( intensity -- )", "Set the sun intensity from 0 to 1.", BuiltinWordId::LightIntensity},
+        {"sides", "( part integer -- part )", "Set a bounded polygon side count.", BuiltinWordId::PrimitiveParameter},
+        {"rings", "( part integer -- part )", "Set a bounded ring count.", BuiltinWordId::PrimitiveParameter},
+        {"segments", "( part integer -- part )", "Set a bounded segment count.", BuiltinWordId::PrimitiveParameter},
+        {"top-radius", "( part number -- part )", "Set a cone top radius.", BuiltinWordId::PrimitiveParameter},
+        {"major-radius", "( part number -- part )", "Set a torus or pipe major radius.", BuiltinWordId::PrimitiveParameter},
+        {"tube-radius", "( part number -- part )", "Set a torus, pipe, or capsule tube radius.", BuiltinWordId::PrimitiveParameter},
+        {"corner-radius", "( part number -- part )", "Set a rounded-box corner radius.", BuiltinWordId::PrimitiveParameter},
+        {"bevel-segments", "( part integer -- part )", "Set rounded-box bevel segments.", BuiltinWordId::PrimitiveParameter},
+        {"mirror-x", "( part -- part )", "Mirror a part across local X.", BuiltinWordId::MirrorX},
+        {"mirror-y", "( part -- part )", "Mirror a part across local Y.", BuiltinWordId::MirrorY},
+        {"mirror-z", "( part -- part )", "Mirror a part across local Z.", BuiltinWordId::MirrorZ},
+        {"radial-add", "( part count degrees -- )", "Add bounded Y-axis radial copies.", BuiltinWordId::RadialAdd},
+        {"planar-add", "( part x-count z-count spacing -- )", "Add a bounded X/Z grid of copies.", BuiltinWordId::PlanarAdd},
+        {"opacity", "( part number -- part )", "Set per-part opacity from 0 to 1.", BuiltinWordId::Opacity},
+        {"opaque", "( part -- part )", "Use opaque depth-tested blending.", BuiltinWordId::BlendMode},
+        {"cutout", "( part -- part )", "Use alpha cutout blending.", BuiltinWordId::BlendMode},
+        {"alpha-blend", "( part -- part )", "Use sorted alpha blending.", BuiltinWordId::BlendMode},
+        {"camera-position", "( x y z -- )", "Set the explicit camera position.", BuiltinWordId::CameraVector},
+        {"camera-target", "( x y z -- )", "Set the explicit camera target.", BuiltinWordId::CameraVector},
+        {"camera-up", "( x y z -- )", "Set the explicit camera up vector.", BuiltinWordId::CameraVector},
+        {"camera-fov", "( degrees -- )", "Set perspective field of view.", BuiltinWordId::CameraFov},
+        {"camera-zoom", "( value -- )", "Set orthographic zoom.", BuiltinWordId::CameraZoom},
+        {"camera-orbit", "( yaw pitch distance -- )", "Set an explicit orbit camera pose.", BuiltinWordId::CameraOrbit},
+        {"capture", "( -- )", "Record a deterministic model/camera checkpoint.", BuiltinWordId::Capture},
+        {"frame-fit", "( -- )", "Fit capture framing to model bounds.", BuiltinWordId::FrameMode},
+        {"anchor-center", "( -- )", "Frame around the model center.", BuiltinWordId::FrameAnchor},
+        {"anchor-bottom", "( -- )", "Frame around the model bottom center.", BuiltinWordId::FrameAnchor},
+        {"anchor-custom", "( x y z -- )", "Frame around a custom anchor point.", BuiltinWordId::FrameAnchor},
+        {"frame-padding", "( value -- )", "Set frame padding in [1,4].", BuiltinWordId::FramePadding},
     }};
 };
 
@@ -345,6 +400,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     }
 
     auto fail = [&](const Token& token, std::string message) {
+        result.captures.clear();
         result.diagnostics.push_back({token.line, token.column, std::move(message)});
         return false;
     };
@@ -486,6 +542,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     if (!result.language_version) result.language_version = current_language_version;
 
     std::unordered_map<std::string, Program> definitions;
+    std::unordered_set<std::string> component_names;
     std::vector<Token> program;
     for (std::size_t i = source_begin; i < token_list->size(); ++i) {
         const Token& token = (*token_list)[i];
@@ -532,11 +589,33 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
             auto prepared = prepare_program(std::move(body));
             if (!prepared) return result;
             definitions.emplace(name.text, std::move(*prepared));
+        } else if (token.kind == TokenKind::Word && token.text == "component") {
+            if (i + 1 >= token_list->size() ||
+                (*token_list)[i + 1].kind != TokenKind::Word) {
+                fail(token, "'component' expects a definition name");
+                return result;
+            }
+            component_names.insert((*token_list)[++i].text);
         } else if (token.kind == TokenKind::Word && token.text == ";") {
             fail(token, "unexpected ';'");
             return result;
         } else {
             program.push_back(token);
+        }
+    }
+    for (const std::string& component_name : component_names) {
+        if (!definitions.contains(component_name)) {
+            const Token* location = nullptr;
+            for (const Token& token : *token_list) {
+                if (token.kind == TokenKind::Word && token.text == component_name) {
+                    location = &token;
+                    break;
+                }
+            }
+            if (location != nullptr) {
+                fail(*location, "component '" + component_name + "' has no definition");
+            }
+            return result;
         }
     }
     auto prepared_program = prepare_program(std::move(program));
@@ -545,6 +624,8 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     ModelDocument candidate;
     ViewportCameraMode candidate_camera_mode = ViewportCameraMode::OrbitPerspective;
     ViewportLighting candidate_lighting;
+    ViewportCameraState candidate_camera;
+    AssetFraming candidate_framing;
     using ConstantValue = std::variant<double, std::string>;
     std::unordered_map<std::string, ConstantValue> constants;
     std::vector<std::pair<std::size_t, std::size_t>> part_locations;
@@ -557,8 +638,19 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         }
         return &std::get<Part>(stack.back());
     };
+    auto is_construct = [](const Value& value) {
+        return std::holds_alternative<Part>(value) ||
+               std::holds_alternative<ComponentInstance>(value);
+    };
+    auto require_target = [&](const Token& token) -> Value* {
+        if (stack.empty() || !is_construct(stack.back())) {
+            fail(token, "'" + token.text + "' requires an unfinished part or component");
+            return nullptr;
+        }
+        return &stack.back();
+    };
     auto pop_vec3 = [&](const Token& token, Vec3& value) {
-        if (stack.size() < 4 || !std::holds_alternative<Part>(stack[stack.size() - 4]) ||
+        if (stack.size() < 4 || !is_construct(stack[stack.size() - 4]) ||
             !std::holds_alternative<double>(stack[stack.size() - 3]) ||
             !std::holds_alternative<double>(stack[stack.size() - 2]) ||
             !std::holds_alternative<double>(stack[stack.size() - 1])) {
@@ -570,6 +662,24 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                  static_cast<float>(std::get<double>(stack[stack.size() - 1]))};
         stack.erase(stack.end() - 3, stack.end());
         return true;
+    };
+
+    auto compose_transform = [](const Transform& parent, const Transform& child) {
+        Transform result = child;
+        result.position = {
+            parent.position.x + child.position.x * parent.scale.x,
+            parent.position.y + child.position.y * parent.scale.y,
+            parent.position.z + child.position.z * parent.scale.z};
+        result.rotation = {parent.rotation.x + child.rotation.x,
+                           parent.rotation.y + child.rotation.y,
+                           parent.rotation.z + child.rotation.z};
+        result.scale = {parent.scale.x * child.scale.x,
+                        parent.scale.y * child.scale.y,
+                        parent.scale.z * child.scale.z};
+        result.pivot = {parent.pivot.x + child.pivot.x,
+                        parent.pivot.y + child.pivot.y,
+                        parent.pivot.z + child.pivot.z};
+        return result;
     };
     auto pop_number_vec3 = [&](const Token& token, Vec3& value) {
         if (stack.size() < 3 ||
@@ -593,8 +703,65 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         return true;
     };
 
+    auto pop_camera_vec3 = [&](const Token& token, Vec3& value) {
+        if (stack.size() < 3 ||
+            !std::holds_alternative<double>(stack[stack.size() - 3]) ||
+            !std::holds_alternative<double>(stack[stack.size() - 2]) ||
+            !std::holds_alternative<double>(stack.back())) {
+            fail(token, "'" + token.text + "' expects: x y z");
+            return false;
+        }
+        const double x = std::get<double>(stack[stack.size() - 3]);
+        const double y = std::get<double>(stack[stack.size() - 2]);
+        const double z = std::get<double>(stack.back());
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) ||
+            std::fabs(x) > 250.0 || std::fabs(y) > 250.0 || std::fabs(z) > 250.0) {
+            fail(token, "'" + token.text + "' expects finite coordinates in [-250,250]");
+            return false;
+        }
+        value = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)};
+        stack.erase(stack.end() - 3, stack.end());
+        return true;
+    };
+
+    auto pop_part_number = [&](const Token& token, double& value) {
+        if (stack.size() < 2 || !std::holds_alternative<Part>(stack[stack.size() - 2]) ||
+            !std::holds_alternative<double>(stack.back())) {
+            fail(token, "'" + token.text + "' expects: primitive number");
+            return false;
+        }
+        value = std::get<double>(stack.back());
+        stack.pop_back();
+        return true;
+    };
+
+    auto bounded_integer = [&](const Token& token, double value, std::size_t minimum,
+                               std::size_t maximum, const char* label,
+                               std::size_t& result_value) {
+        if (!std::isfinite(value) || value < static_cast<double>(minimum) ||
+            value > static_cast<double>(maximum) || std::trunc(value) != value) {
+            fail(token, std::string("'") + token.text + "' expects " + label +
+                 " in [" + std::to_string(minimum) + "," + std::to_string(maximum) + "]");
+            return false;
+        }
+        result_value = static_cast<std::size_t>(value);
+        return true;
+    };
+
+    auto bounded_radius = [&](const Token& token, double value, const char* label,
+                              float& result_value) {
+        if (!std::isfinite(value) || value < 0.0 || value > 4.0) {
+            fail(token, std::string("'") + token.text + "' expects " + label +
+                 " in [0,4]");
+            return false;
+        }
+        result_value = static_cast<float>(value);
+        return true;
+    };
+
     std::size_t instruction_count = 0;
     std::vector<std::size_t> loop_indices;
+    std::vector<Transform> component_transforms;
     std::function<bool(const Program&, std::size_t, std::size_t, std::size_t)>
         execute;
     execute = [&](const Program& program_to_run, std::size_t begin_index,
@@ -610,6 +777,8 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 stack.emplace_back(token.number);
             } else if (token.kind == TokenKind::String) {
                 stack.emplace_back(token.text);
+            } else if (component_names.contains(token.text)) {
+                stack.emplace_back(ComponentInstance{token.text, {}});
             } else if (const auto definition = definitions.find(token.text);
                        definition != definitions.end()) {
                 if (call_depth >= limits_.max_call_depth) {
@@ -629,9 +798,12 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 if (!word) return fail(token, "unknown word '" + token.text + "'");
 
                 switch (word->id) {
-                case BuiltinWordId::Primitive:
-                    stack.emplace_back(Part{0, word->primitive});
+                case BuiltinWordId::Primitive: {
+                    Part part{0, word->primitive};
+                    part.parameters = primitive_default_parameters(word->primitive);
+                    stack.emplace_back(std::move(part));
                     break;
+                }
                 case BuiltinWordId::Begin:
                 case BuiltinWordId::Commit:
                     if (!stack.empty()) {
@@ -654,12 +826,18 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 case BuiltinWordId::Pivot: {
                     Vec3 value;
                     if (!pop_vec3(token, value)) return false;
-                    Part* part = require_part(token);
-                    if (!part) return false;
-                    if (word->id == BuiltinWordId::Position) part->transform.position = value;
-                    else if (word->id == BuiltinWordId::Rotation) part->transform.rotation = value;
-                    else if (word->id == BuiltinWordId::Scale) part->transform.scale = value;
-                    else part->transform.pivot = value;
+                    Value* target = require_target(token);
+                    if (!target) return false;
+                    Transform* transform = nullptr;
+                    if (std::holds_alternative<Part>(*target)) {
+                        transform = &std::get<Part>(*target).transform;
+                    } else {
+                        transform = &std::get<ComponentInstance>(*target).transform;
+                    }
+                    if (word->id == BuiltinWordId::Position) transform->position = value;
+                    else if (word->id == BuiltinWordId::Rotation) transform->rotation = value;
+                    else if (word->id == BuiltinWordId::Scale) transform->scale = value;
+                    else transform->pivot = value;
                     break;
                 }
                 case BuiltinWordId::Color:
@@ -681,15 +859,184 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     }
                     break;
                 case BuiltinWordId::Add: {
-                    Part* part = require_part(token);
-                    if (!part) return false;
+                    if (stack.empty() || !is_construct(stack.back())) {
+                        return fail(token, "'add' requires an unfinished part or component");
+                    }
+                    if (std::holds_alternative<ComponentInstance>(stack.back())) {
+                        const ComponentInstance instance =
+                            std::get<ComponentInstance>(stack.back());
+                        stack.pop_back();
+                        const auto definition = definitions.find(instance.name);
+                        if (definition == definitions.end()) {
+                            return fail(token, "component '" + instance.name + "' has no definition");
+                        }
+                        const std::size_t stack_size_before = stack.size();
+                        component_transforms.push_back(instance.transform);
+                        const bool expanded = execute(definition->second, 0,
+                                                      definition->second.tokens.size(),
+                                                      call_depth + 1);
+                        component_transforms.pop_back();
+                        if (!expanded) return false;
+                        if (stack.size() != stack_size_before) {
+                            return fail(token, "component leaves values on the stack");
+                        }
+                        break;
+                    }
+                    Part part = std::get<Part>(stack.back());
+                    stack.pop_back();
                     if (candidate.size() >= limits_.max_parts) {
                         return fail(token, "part limit exceeded");
                     }
-                    part->group_path = group_path;
-                    candidate.add(std::move(*part));
+                    if (!component_transforms.empty()) {
+                        Transform combined{};
+                        for (const Transform& parent : component_transforms) {
+                            combined = compose_transform(combined, parent);
+                        }
+                        part.transform = compose_transform(combined, part.transform);
+                    }
+                    part.group_path = group_path;
+                    candidate.add(std::move(part));
                     part_locations.emplace_back(token.line, token.column);
-                    stack.pop_back();
+                    break;
+                }
+                case BuiltinWordId::PrimitiveParameter: {
+                    double value = 0.0;
+                    if (!pop_part_number(token, value)) return false;
+                    Part* part = require_part(token);
+                    if (!part) return false;
+                    std::size_t integer = 0;
+                    if (word->name == "sides" || word->name == "rings" ||
+                        word->name == "segments") {
+                        if (!bounded_integer(token, value, 3, 64, "a count", integer)) {
+                            return false;
+                        }
+                        if (word->name == "sides") part->parameters.sides = integer;
+                        else if (word->name == "rings") part->parameters.rings = integer;
+                        else part->parameters.segments = integer;
+                    } else if (word->name == "bevel-segments") {
+                        if (!bounded_integer(token, value, 1, 8, "a count", integer)) {
+                            return false;
+                        }
+                        part->parameters.bevel_segments = integer;
+                    } else {
+                        float radius = 0.0F;
+                        if (!bounded_radius(token, value, "a radius", radius)) return false;
+                        if (word->name == "top-radius") part->parameters.top_radius = radius;
+                        else if (word->name == "major-radius") part->parameters.major_radius = radius;
+                        else if (word->name == "tube-radius") part->parameters.tube_radius = radius;
+                        else part->parameters.corner_radius = radius;
+                    }
+                    break;
+                }
+                case BuiltinWordId::MirrorX:
+                case BuiltinWordId::MirrorY:
+                case BuiltinWordId::MirrorZ: {
+                    Value* target = require_target(token);
+                    if (!target) return false;
+                    Transform* transform = std::holds_alternative<Part>(*target)
+                        ? &std::get<Part>(*target).transform
+                        : &std::get<ComponentInstance>(*target).transform;
+                    if (word->id == BuiltinWordId::MirrorX) transform->scale.x *= -1.0F;
+                    else if (word->id == BuiltinWordId::MirrorY) transform->scale.y *= -1.0F;
+                    else transform->scale.z *= -1.0F;
+                    break;
+                }
+                case BuiltinWordId::RadialAdd: {
+                    if (stack.size() < 3 || !std::holds_alternative<Part>(stack[stack.size() - 3]) ||
+                        !std::holds_alternative<double>(stack[stack.size() - 2]) ||
+                        !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'radial-add' expects: primitive count degrees");
+                    }
+                    const Part base = std::get<Part>(stack[stack.size() - 3]);
+                    std::size_t count = 0;
+                    if (!bounded_integer(token, std::get<double>(stack[stack.size() - 2]),
+                                         1, 64, "a count", count)) return false;
+                    const double degrees = std::get<double>(stack.back());
+                    if (!std::isfinite(degrees) || degrees == 0.0 || std::fabs(degrees) > 360.0) {
+                        return fail(token, "'radial-add' expects a non-zero angle in [-360,360]");
+                    }
+                    if (candidate.size() + count > limits_.max_parts) {
+                        return fail(token, "part limit exceeded");
+                    }
+                    stack.erase(stack.end() - 3, stack.end());
+                    constexpr float radians = 3.14159265358979323846F / 180.0F;
+                    for (std::size_t index = 0; index < count; ++index) {
+                        Part copy = base;
+                        const float angle = static_cast<float>(degrees *
+                            static_cast<double>(index) * radians);
+                        const float cosine = std::cos(angle);
+                        const float sine = std::sin(angle);
+                        const Vec3 position = base.transform.position;
+                        copy.transform.position = {
+                            position.x * cosine + position.z * sine,
+                            position.y,
+                            -position.x * sine + position.z * cosine};
+                        copy.transform.rotation.y += static_cast<float>(degrees * index);
+                        if (count > 1) copy.name += "[radial-" + std::to_string(index) + "]";
+                        copy.group_path = group_path;
+                        candidate.add(std::move(copy));
+                        part_locations.emplace_back(token.line, token.column);
+                    }
+                    break;
+                }
+                case BuiltinWordId::PlanarAdd: {
+                    if (stack.size() < 4 || !std::holds_alternative<Part>(stack[stack.size() - 4]) ||
+                        !std::holds_alternative<double>(stack[stack.size() - 3]) ||
+                        !std::holds_alternative<double>(stack[stack.size() - 2]) ||
+                        !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'planar-add' expects: primitive x-count z-count spacing");
+                    }
+                    const Part base = std::get<Part>(stack[stack.size() - 4]);
+                    std::size_t x_count = 0;
+                    std::size_t z_count = 0;
+                    if (!bounded_integer(token, std::get<double>(stack[stack.size() - 3]),
+                                         1, 16, "a count", x_count) ||
+                        !bounded_integer(token, std::get<double>(stack[stack.size() - 2]),
+                                         1, 16, "a count", z_count)) return false;
+                    const double spacing = std::get<double>(stack.back());
+                    if (!std::isfinite(spacing) || spacing <= 0.0 || spacing > 100.0) {
+                        return fail(token, "'planar-add' expects spacing in (0,100]");
+                    }
+                    if (x_count > limits_.max_parts / z_count ||
+                        candidate.size() + x_count * z_count > limits_.max_parts) {
+                        return fail(token, "part limit exceeded");
+                    }
+                    stack.erase(stack.end() - 4, stack.end());
+                    for (std::size_t z = 0; z < z_count; ++z) {
+                        for (std::size_t x = 0; x < x_count; ++x) {
+                            Part copy = base;
+                            copy.transform.position.x +=
+                                static_cast<float>(x) * static_cast<float>(spacing);
+                            copy.transform.position.z +=
+                                static_cast<float>(z) * static_cast<float>(spacing);
+                            if (x_count * z_count > 1) {
+                                copy.name += "[grid-" + std::to_string(x) + "-" +
+                                             std::to_string(z) + "]";
+                            }
+                            copy.group_path = group_path;
+                            candidate.add(std::move(copy));
+                            part_locations.emplace_back(token.line, token.column);
+                        }
+                    }
+                    break;
+                }
+                case BuiltinWordId::Opacity: {
+                    double value = 0.0;
+                    if (!pop_part_number(token, value)) return false;
+                    Part* part = require_part(token);
+                    if (!part) return false;
+                    if (!std::isfinite(value) || value < 0.0 || value > 1.0) {
+                        return fail(token, "'opacity' expects a number in [0,1]");
+                    }
+                    part->opacity = static_cast<float>(value);
+                    break;
+                }
+                case BuiltinWordId::BlendMode: {
+                    Part* part = require_part(token);
+                    if (!part) return false;
+                    if (word->name == "opaque") part->blend = BlendMode::Opaque;
+                    else if (word->name == "cutout") part->blend = BlendMode::Cutout;
+                    else part->blend = BlendMode::AlphaBlend;
                     break;
                 }
                 case BuiltinWordId::Dup:
@@ -822,10 +1169,15 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                         break;
                     }
                     for (const ModelDiagnostic& diagnostic : diagnostics) {
-                        const auto location = part_locations[diagnostic.part_index];
-                        result.diagnostics.push_back({location.first, location.second,
-                            "invalid part " + std::to_string(diagnostic.part_index + 1) +
-                            ": " + diagnostic.message});
+                        if (diagnostic.global) {
+                            result.diagnostics.push_back({token.line, token.column,
+                                "invalid material defaults: " + diagnostic.message});
+                        } else {
+                            const auto location = part_locations[diagnostic.part_index];
+                            result.diagnostics.push_back({location.first, location.second,
+                                "invalid part " + std::to_string(diagnostic.part_index + 1) +
+                                ": " + diagnostic.message});
+                        }
                     }
                     return false;
                 }
@@ -932,6 +1284,106 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                         stack.pop_back();
                     }
                     break;
+                case BuiltinWordId::CameraVector: {
+                    Vec3 value;
+                    if (!pop_camera_vec3(token, value)) return false;
+                    if (token.text == "camera-position") candidate_camera.position = value;
+                    else if (token.text == "camera-target") candidate_camera.target = value;
+                    else candidate_camera.up = value;
+                    break;
+                }
+                case BuiltinWordId::CameraFov:
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'camera-fov' expects degrees in [1,179]");
+                    }
+                    if (const double value = std::get<double>(stack.back());
+                        !std::isfinite(value) || value < 1.0 || value > 179.0) {
+                        return fail(token, "'camera-fov' expects degrees in [1,179]");
+                    } else {
+                        candidate_camera.fovy = static_cast<float>(value);
+                        stack.pop_back();
+                    }
+                    break;
+                case BuiltinWordId::CameraZoom:
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'camera-zoom' expects a value in [1,250]");
+                    }
+                    if (const double value = std::get<double>(stack.back());
+                        !std::isfinite(value) || value < 1.0 || value > 250.0) {
+                        return fail(token, "'camera-zoom' expects a value in [1,250]");
+                    } else {
+                        candidate_camera.zoom = static_cast<float>(value);
+                        stack.pop_back();
+                    }
+                    break;
+                case BuiltinWordId::CameraOrbit:
+                    if (stack.size() < 3 ||
+                        !std::holds_alternative<double>(stack[stack.size() - 3]) ||
+                        !std::holds_alternative<double>(stack[stack.size() - 2]) ||
+                        !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'camera-orbit' expects yaw pitch distance");
+                    }
+                    if (const double yaw = std::get<double>(stack[stack.size() - 3]),
+                        pitch = std::get<double>(stack[stack.size() - 2]),
+                        distance = std::get<double>(stack.back());
+                        !std::isfinite(yaw) || !std::isfinite(pitch) ||
+                        !std::isfinite(distance) || std::fabs(yaw) > 360.0 ||
+                        pitch < -89.0 || pitch > 89.0 || distance < 1.0 ||
+                        distance > 250.0) {
+                        return fail(token, "'camera-orbit' expects yaw [-360,360], pitch [-89,89], distance [1,250]");
+                    } else {
+                        constexpr double radians = 3.14159265358979323846 / 180.0;
+                        const double yaw_radians = yaw * radians;
+                        const double pitch_radians = pitch * radians;
+                        candidate_camera.position = {
+                            candidate_camera.target.x + static_cast<float>(
+                                distance * std::cos(pitch_radians) * std::sin(yaw_radians)),
+                            candidate_camera.target.y + static_cast<float>(
+                                distance * std::sin(pitch_radians)),
+                            candidate_camera.target.z + static_cast<float>(
+                                distance * std::cos(pitch_radians) * std::cos(yaw_radians))};
+                        stack.erase(stack.end() - 3, stack.end());
+                    }
+                    break;
+                case BuiltinWordId::Capture:
+                    if (!stack.empty()) {
+                        return fail(token, "'capture' requires an empty stack");
+                    }
+                    if (result.captures.size() >= limits_.max_captures) {
+                        return fail(token, "capture limit exceeded");
+                    }
+                    result.captures.push_back(
+                        CaptureSnapshot{candidate, candidate_camera_mode,
+                                        candidate_lighting, candidate_camera,
+                                        candidate_framing});
+                    break;
+                case BuiltinWordId::FrameMode:
+                    candidate_framing.fit = true;
+                    break;
+                case BuiltinWordId::FramePadding:
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'frame-padding' expects a value in [1,4]");
+                    }
+                    if (const double value = std::get<double>(stack.back());
+                        !std::isfinite(value) || value < 1.0 || value > 4.0) {
+                        return fail(token, "'frame-padding' expects a value in [1,4]");
+                    } else {
+                        candidate_framing.padding = static_cast<float>(value);
+                        stack.pop_back();
+                    }
+                    break;
+                case BuiltinWordId::FrameAnchor:
+                    if (token.text == "anchor-center") {
+                        candidate_framing.anchor = AssetAnchor::Center;
+                    } else if (token.text == "anchor-bottom") {
+                        candidate_framing.anchor = AssetAnchor::BottomCenter;
+                    } else {
+                        Vec3 anchor;
+                        if (!pop_camera_vec3(token, anchor)) return false;
+                        candidate_framing.anchor = AssetAnchor::Custom;
+                        candidate_framing.custom_anchor = anchor;
+                    }
+                    break;
                 }
             }
 
@@ -962,14 +1414,24 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         return result;
     }
     for (const ModelDiagnostic& diagnostic : candidate.validate()) {
-        const auto location = part_locations[diagnostic.part_index];
-        result.diagnostics.push_back({location.first, location.second, "invalid part " +
-            std::to_string(diagnostic.part_index + 1) + ": " + diagnostic.message});
+        if (diagnostic.global) {
+            const Token& token = prepared_program->tokens.empty()
+                ? Token{TokenKind::Word, "", 0, 1, 1}
+                : prepared_program->tokens.back();
+            result.diagnostics.push_back({token.line, token.column,
+                "invalid material defaults: " + diagnostic.message});
+        } else {
+            const auto location = part_locations[diagnostic.part_index];
+            result.diagnostics.push_back({location.first, location.second, "invalid part " +
+                std::to_string(diagnostic.part_index + 1) + ": " + diagnostic.message});
+        }
     }
     if (result.ok()) {
         output.swap(candidate);
         result.camera_mode = candidate_camera_mode;
         result.lighting = candidate_lighting;
+        result.camera = candidate_camera;
+        result.framing = candidate_framing;
     }
     return result;
 }

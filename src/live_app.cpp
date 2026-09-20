@@ -14,13 +14,82 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <iomanip>
 #include <iterator>
+#include <limits>
+#include <optional>
+#include <sstream>
 #include <system_error>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace threedshit {
 namespace {
+
+// Keep the forward shader embedded so a PNG capture never depends on a source
+// tree, working directory, or external material file. The default raylib
+// attribute/uniform names are intentional: DrawMesh supplies the model, normal,
+// MVP, diffuse tint, and neutral albedo texture through its normal path.
+constexpr char kForwardVertexShader[] = R"GLSL(
+#version 330
+
+in vec3 vertexPosition;
+in vec2 vertexTexCoord;
+in vec3 vertexNormal;
+
+uniform mat4 mvp;
+uniform mat4 matModel;
+uniform mat4 matNormal;
+
+out vec3 fragWorldPosition;
+out vec3 fragWorldNormal;
+out vec2 fragTexCoord;
+
+void main() {
+    vec4 worldPosition = matModel * vec4(vertexPosition, 1.0);
+    fragWorldPosition = worldPosition.xyz;
+    fragWorldNormal = normalize(mat3(matNormal) * vertexNormal);
+    fragTexCoord = vertexTexCoord;
+    gl_Position = mvp * vec4(vertexPosition, 1.0);
+}
+)GLSL";
+
+constexpr char kForwardFragmentShader[] = R"GLSL(
+#version 330
+
+in vec3 fragWorldPosition;
+in vec3 fragWorldNormal;
+in vec2 fragTexCoord;
+
+uniform sampler2D texture0;
+uniform vec4 colDiffuse;
+uniform vec3 lightDirection;
+uniform float lightIntensity;
+uniform vec3 viewPosition;
+uniform float materialMetallic;
+uniform float materialRoughness;
+uniform float materialSpecular;
+
+out vec4 finalColor;
+
+void main() {
+    vec4 albedo = texture(texture0, fragTexCoord) * colDiffuse;
+    vec3 normal = normalize(fragWorldNormal);
+    vec3 light = normalize(lightDirection);
+    vec3 view = normalize(viewPosition - fragWorldPosition);
+    vec3 halfVector = normalize(light + view);
+    float diffuse = max(dot(normal, light), 0.0);
+    float roughness = clamp(materialRoughness, 0.0, 1.0);
+    float shininess = mix(96.0, 4.0, roughness);
+    float specular = pow(max(dot(normal, halfVector), 0.0), shininess) *
+                     materialSpecular * (1.0 - clamp(materialMetallic, 0.0, 1.0));
+    vec3 specularColor = mix(vec3(1.0), albedo.rgb, clamp(materialMetallic, 0.0, 1.0));
+    vec3 lit = albedo.rgb * (0.18 + diffuse * clamp(lightIntensity, 0.0, 1.0) * 0.82) +
+               specularColor * specular * clamp(lightIntensity, 0.0, 1.0);
+    finalColor = vec4(lit, albedo.a);
+}
+)GLSL";
 
 ::Color ray_color(const Color& color) {
     auto channel = [](float value) {
@@ -29,49 +98,70 @@ namespace {
     return {channel(color.r), channel(color.g), channel(color.b), channel(color.a)};
 }
 
-Vec3 rotate_normal(Vec3 normal, const Vec3& rotation) {
-    constexpr float degrees_to_radians = 3.14159265358979323846F / 180.0F;
-    const float x = rotation.x * degrees_to_radians;
-    const float y = rotation.y * degrees_to_radians;
-    const float z = rotation.z * degrees_to_radians;
-    const float sin_x = std::sin(x), cos_x = std::cos(x);
-    const float sin_y = std::sin(y), cos_y = std::cos(y);
-    const float sin_z = std::sin(z), cos_z = std::cos(z);
+Mesh make_wedge_mesh() {
+    // Unit triangular prism matching the old immediate-mode wedge, but with
+    // explicit per-face normals so it can use the same shader as every other
+    // primitive. Non-indexed triangles keep the face normals intentionally flat.
+    const ::Vector3 a{-0.5F, -0.5F, -0.5F};
+    const ::Vector3 b{0.5F, -0.5F, -0.5F};
+    const ::Vector3 c{-0.5F, 0.5F, -0.5F};
+    const ::Vector3 d{-0.5F, -0.5F, 0.5F};
+    const ::Vector3 e{0.5F, -0.5F, 0.5F};
+    const ::Vector3 f{-0.5F, 0.5F, 0.5F};
+    const ::Vector3 slope{0.707106769F, 0.707106769F, 0.0F};
+    struct Triangle {
+        ::Vector3 a;
+        ::Vector3 b;
+        ::Vector3 c;
+        ::Vector3 normal;
+    };
+    const std::array<Triangle, 8> triangles{{
+        {a, c, b, {0.0F, 0.0F, -1.0F}},
+        {d, e, f, {0.0F, 0.0F, 1.0F}},
+        {a, b, e, {0.0F, -1.0F, 0.0F}},
+        {a, e, d, {0.0F, -1.0F, 0.0F}},
+        {a, d, f, {-1.0F, 0.0F, 0.0F}},
+        {a, f, c, {-1.0F, 0.0F, 0.0F}},
+        {c, f, e, slope},
+        {c, e, b, slope},
+    }};
 
-    // Match the renderer's Z/Y/X transform order for the representative
-    // upward-facing surface normal used by the simple flat-color shader.
-    const Vec3 after_x{normal.x, normal.y * cos_x - normal.z * sin_x,
-                       normal.y * sin_x + normal.z * cos_x};
-    const Vec3 after_y{after_x.x * cos_y + after_x.z * sin_y, after_x.y,
-                       -after_x.x * sin_y + after_x.z * cos_y};
-    return {after_y.x * cos_z - after_y.y * sin_z,
-            after_y.x * sin_z + after_y.y * cos_z, after_y.z};
+    Mesh mesh{};
+    mesh.vertexCount = static_cast<int>(triangles.size() * 3U);
+    mesh.triangleCount = static_cast<int>(triangles.size());
+    mesh.vertices = static_cast<float*>(MemAlloc(
+        static_cast<unsigned int>(mesh.vertexCount * 3 * sizeof(float))));
+    mesh.texcoords = static_cast<float*>(MemAlloc(
+        static_cast<unsigned int>(mesh.vertexCount * 2 * sizeof(float))));
+    mesh.normals = static_cast<float*>(MemAlloc(
+        static_cast<unsigned int>(mesh.vertexCount * 3 * sizeof(float))));
+    if (mesh.vertices == nullptr || mesh.texcoords == nullptr || mesh.normals == nullptr) {
+        UnloadMesh(mesh);
+        return {};
+    }
+
+    int vertex = 0;
+    for (const Triangle& triangle : triangles) {
+        for (const ::Vector3 point : {triangle.a, triangle.b, triangle.c}) {
+            mesh.vertices[vertex * 3] = point.x;
+            mesh.vertices[vertex * 3 + 1] = point.y;
+            mesh.vertices[vertex * 3 + 2] = point.z;
+            mesh.normals[vertex * 3] = triangle.normal.x;
+            mesh.normals[vertex * 3 + 1] = triangle.normal.y;
+            mesh.normals[vertex * 3 + 2] = triangle.normal.z;
+            mesh.texcoords[vertex * 2] = 0.0F;
+            mesh.texcoords[vertex * 2 + 1] = 0.0F;
+            ++vertex;
+        }
+    }
+    UploadMesh(&mesh, false);
+    return mesh;
 }
 
-::Color shaded_color(const Part& part, const ViewportLighting& lighting) {
-    const Vec3 normal = rotate_normal({0.0F, 1.0F, 0.0F}, part.transform.rotation);
-    const float dot = normal.x * lighting.direction.x +
-                      normal.y * lighting.direction.y +
-                      normal.z * lighting.direction.z;
-    const float lambert = std::max(0.0F, dot);
-    // Keep an ambient floor so zero intensity remains legible while the
-    // authored direction and intensity still have a clear visual effect. This
-    // is intentionally a deterministic per-part tint using one representative
-    // up-facing normal; it is not a full per-face material/light simulation.
-    const float shade = 0.25F + 0.75F * lighting.intensity * lambert;
-    Color lit = part.color;
-    lit.r *= shade;
-    lit.g *= shade;
-    lit.b *= shade;
-    return ray_color(lit);
-}
-
-// The immediate-mode raylib helpers rebuild the same unit primitive vertices
-// for every part on every frame. Keep one uploaded mesh for each primitive
-// whose geometry is already provided by raylib, then reuse it with a per-part
-// transform and color. Wedges remain on the immediate path because their
-// small custom mesh is defined locally below. This cache owns only renderer
-// resources; ModelDocument remains raylib-independent.
+// Keep one uploaded, normal-bearing mesh for every primitive and one shared
+// forward material for the session. Live preview and PNG capture both call the
+// same draw_viewport_contents -> draw_part path below. This cache owns only
+// renderer resources; ModelDocument remains raylib-independent.
 class PrimitiveMeshCache {
 public:
     PrimitiveMeshCache() = default;
@@ -86,6 +176,7 @@ public:
         const auto store = [this](Primitive primitive, Mesh mesh) {
             const std::size_t index = primitive_index(primitive);
             meshes_[index] = mesh;
+            bounds_[index] = GetMeshBoundingBox(mesh);
             // GenMesh* transfers a result to this cache even when GPU upload
             // is incomplete. Keep ownership independent from usability so a
             // partial initialization can release every returned mesh.
@@ -100,10 +191,19 @@ public:
         store(Primitive::Cone, GenMeshCone(0.5F, 1.0F, 20));
         store(Primitive::Sphere, GenMeshSphere(0.5F, 16, 16));
         store(Primitive::Plane, GenMeshCube(1.0F, 0.02F, 1.0F));
+        store(Primitive::Wedge, make_wedge_mesh());
+        store(Primitive::Torus, GenMeshTorus(0.65F, 0.22F, 24, 12));
+        // The capsule and rounded-box defaults use conservative built-in
+        // meshes; parameterized draws below refine their geometry on demand.
+        store(Primitive::Capsule, GenMeshCylinder(0.28F, 1.45F, 16));
+        store(Primitive::Pipe, GenMeshTorus(0.55F, 0.18F, 20, 12));
+        store(Primitive::RoundedBox, GenMeshCube(1.0F, 1.0F, 1.0F));
 
         for (const Primitive primitive : {Primitive::Cube, Primitive::Cylinder,
                                           Primitive::Cone, Primitive::Sphere,
-                                          Primitive::Plane}) {
+                                          Primitive::Plane, Primitive::Wedge,
+                                          Primitive::Torus, Primitive::Capsule,
+                                          Primitive::Pipe, Primitive::RoundedBox}) {
             const std::size_t index = primitive_index(primitive);
             if (usable_[index]) continue;
             TraceLog(LOG_WARNING, "RENDER: primitive mesh unavailable (%s)",
@@ -111,18 +211,41 @@ public:
         }
 
         material_ = LoadMaterialDefault();
-        material_loaded_ = material_.maps != nullptr && material_.shader.id != 0;
+        const Shader forward_shader = LoadShaderFromMemory(kForwardVertexShader,
+                                                            kForwardFragmentShader);
+        if (IsShaderValid(forward_shader)) material_.shader = forward_shader;
+        else if (forward_shader.locs != nullptr) UnloadShader(forward_shader);
+        if (material_.maps != nullptr && material_.shader.id != rlGetShaderIdDefault()) {
+            const Image albedo_image = GenImageColor(1, 1, ::Color{255, 255, 255, 255});
+            const Texture2D albedo = LoadTextureFromImage(albedo_image);
+            UnloadImage(albedo_image);
+            if (albedo.id != 0) SetMaterialTexture(&material_, MATERIAL_MAP_DIFFUSE, albedo);
+        }
+        material_loaded_ = material_.maps != nullptr && IsShaderValid(material_.shader);
+        if (material_loaded_) {
+            light_direction_location_ = GetShaderLocation(material_.shader, "lightDirection");
+            light_intensity_location_ = GetShaderLocation(material_.shader, "lightIntensity");
+            view_position_location_ = GetShaderLocation(material_.shader, "viewPosition");
+            metallic_location_ = GetShaderLocation(material_.shader, "materialMetallic");
+            roughness_location_ = GetShaderLocation(material_.shader, "materialRoughness");
+            specular_location_ = GetShaderLocation(material_.shader, "materialSpecular");
+            material_loaded_ = light_direction_location_ >= 0 &&
+                               light_intensity_location_ >= 0 &&
+                               view_position_location_ >= 0 && metallic_location_ >= 0 &&
+                               roughness_location_ >= 0 && specular_location_ >= 0;
+        }
         material_owned_ = true;
         initialized_ = true;
         std::size_t loaded_count = 0;
         for (const bool usable : usable_) loaded_count += usable ? 1U : 0U;
-        TraceLog(loaded_count == 5U && material_loaded_ ? LOG_INFO : LOG_WARNING,
-                 "RENDER: primitive mesh cache ready (%zu reusable meshes)",
-                 loaded_count);
-        if (loaded_count != 5U || !material_loaded_) {
+        TraceLog(loaded_count == primitive_count && material_loaded_ ? LOG_INFO : LOG_WARNING,
+                 "RENDER: primitive mesh cache ready (%zu reusable meshes, shared forward shader %s)",
+                 loaded_count, material_loaded_ ? "ready" : "unavailable");
+        if (loaded_count != primitive_count || !material_loaded_) {
             unload();
             return false;
         }
+        TraceLog(LOG_INFO, "RENDER: built-in albedo 1x1, material soft-plastic defaults");
         return true;
     }
 
@@ -134,17 +257,56 @@ public:
             }
             owned_[index] = false;
             usable_[index] = false;
+            bounds_[index] = {};
         }
         if (material_owned_) UnloadMaterial(material_);
+        material_ = {};
         material_owned_ = false;
         material_loaded_ = false;
         initialized_ = false;
+        light_direction_location_ = -1;
+        light_intensity_location_ = -1;
+        view_position_location_ = -1;
+        metallic_location_ = -1;
+        roughness_location_ = -1;
+        specular_location_ = -1;
     }
 
     [[nodiscard]] const Mesh* mesh_for(Primitive primitive) const noexcept {
         if (!material_loaded_ || !is_valid_primitive(primitive)) return nullptr;
         const std::size_t index = primitive_index(primitive);
         return usable_[index] ? &meshes_[index] : nullptr;
+    }
+
+    [[nodiscard]] const BoundingBox* bounds_for(Primitive primitive) const noexcept {
+        if (!is_valid_primitive(primitive)) return nullptr;
+        const std::size_t index = primitive_index(primitive);
+        return usable_[index] ? &bounds_[index] : nullptr;
+    }
+
+    void set_frame(const ViewportLighting& lighting, const ::Vector3& view_position) const {
+        const float direction[3] = {lighting.direction.x, lighting.direction.y,
+                                    lighting.direction.z};
+        const float intensity = lighting.intensity;
+        const float position[3] = {view_position.x, view_position.y, view_position.z};
+        SetShaderValue(material_.shader, light_direction_location_, direction,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(material_.shader, light_intensity_location_, &intensity,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(material_.shader, view_position_location_, position,
+                       SHADER_UNIFORM_VEC3);
+    }
+
+    void set_part_material(const MaterialStyle& style) const {
+        const float metallic = std::clamp(style.metallic, 0.0F, 1.0F);
+        const float roughness = std::clamp(style.roughness, 0.0F, 1.0F);
+        const float specular = std::clamp(style.specular, 0.0F, 1.0F);
+        SetShaderValue(material_.shader, metallic_location_, &metallic,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(material_.shader, roughness_location_, &roughness,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(material_.shader, specular_location_, &specular,
+                       SHADER_UNIFORM_FLOAT);
     }
 
     [[nodiscard]] Material material_for(::Color color) const noexcept {
@@ -154,7 +316,7 @@ public:
     }
 
 private:
-    static constexpr std::size_t primitive_count = 6;
+    static constexpr std::size_t primitive_count = 10;
 
     static constexpr bool is_valid_primitive(Primitive primitive) noexcept {
         return static_cast<std::size_t>(primitive) < primitive_count;
@@ -167,7 +329,8 @@ private:
     static bool mesh_is_usable(const Mesh& mesh) noexcept {
         // A VAO is optional in raylib. The VBO fallback is usable when the
         // position buffer exists, so do not reject valid vaoId == 0 meshes.
-        return mesh.vertexCount > 0 && mesh.vboId != nullptr &&
+        return mesh.vertexCount > 0 && mesh.normals != nullptr && mesh.vboId != nullptr &&
+               mesh.vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_NORMAL] > 0 &&
                (mesh.vaoId > 0 || mesh.vboId[RL_DEFAULT_SHADER_ATTRIB_LOCATION_POSITION] > 0);
     }
 
@@ -178,15 +341,26 @@ private:
         case Primitive::Cone: return "cone";
         case Primitive::Sphere: return "sphere";
         case Primitive::Plane: return "plane";
-        case Primitive::Wedge: break;
+        case Primitive::Wedge: return "wedge";
+        case Primitive::Torus: return "torus";
+        case Primitive::Capsule: return "capsule";
+        case Primitive::Pipe: return "pipe";
+        case Primitive::RoundedBox: return "rounded-box";
         }
         return "unknown";
     }
 
     std::array<Mesh, primitive_count> meshes_{};
+    std::array<BoundingBox, primitive_count> bounds_{};
     std::array<bool, primitive_count> owned_{};
     std::array<bool, primitive_count> usable_{};
     Material material_{};
+    int light_direction_location_{-1};
+    int light_intensity_location_{-1};
+    int view_position_location_{-1};
+    int metallic_location_{-1};
+    int roughness_location_{-1};
+    int specular_location_{-1};
     bool initialized_{false};
     bool material_owned_{false};
     bool material_loaded_{false};
@@ -212,43 +386,204 @@ Matrix part_transform(const Transform& transform) {
     return result;
 }
 
-void draw_wedge(::Color color) {
-    // Unit triangular prism: a useful low-poly wedge without owning a GPU mesh.
-    const ::Vector3 a{-0.5F, -0.5F, -0.5F}, b{0.5F, -0.5F, -0.5F};
-    const ::Vector3 c{-0.5F, 0.5F, -0.5F}, d{-0.5F, -0.5F, 0.5F};
-    const ::Vector3 e{0.5F, -0.5F, 0.5F}, f{-0.5F, 0.5F, 0.5F};
-    DrawTriangle3D(a, c, b, color);
-    DrawTriangle3D(d, e, f, color);
-    DrawTriangle3D(a, b, e, color); DrawTriangle3D(a, e, d, color);
-    DrawTriangle3D(a, d, f, color); DrawTriangle3D(a, f, c, color);
-    DrawTriangle3D(c, f, e, color); DrawTriangle3D(c, e, b, color);
-}
-
-void draw_part(const Part& part, const ViewportLighting& lighting,
+void draw_part(const Part& part, const MaterialStyle& default_material,
                const PrimitiveMeshCache& mesh_cache) {
     const Transform& t = part.transform;
-    const ::Color color = shaded_color(part, lighting);
-    if (const Mesh* mesh = mesh_cache.mesh_for(part.primitive)) {
-        DrawMesh(*mesh, mesh_cache.material_for(color), part_transform(t));
-        return;
+    Mesh generated{};
+    const Mesh* mesh = mesh_cache.mesh_for(part.primitive);
+    const PrimitiveParameters defaults = primitive_default_parameters(part.primitive);
+    if (part.parameters != defaults && part.parameters != PrimitiveParameters{}) {
+        const PrimitiveParameters& parameters = part.parameters;
+        switch (part.primitive) {
+        case Primitive::Cylinder:
+            generated = GenMeshCylinder(0.5F, 1.0F,
+                static_cast<int>(parameters.sides == 0 ? 20 : parameters.sides));
+            break;
+        case Primitive::Cone:
+            generated = GenMeshCone(0.5F, 1.0F,
+                static_cast<int>(parameters.sides == 0 ? 20 : parameters.sides));
+            break;
+        case Primitive::Sphere:
+            generated = GenMeshSphere(0.5F,
+                static_cast<int>(parameters.rings == 0 ? 16 : parameters.rings),
+                static_cast<int>(parameters.segments == 0 ? 16 : parameters.segments));
+            break;
+        case Primitive::Torus:
+        case Primitive::Pipe:
+            generated = GenMeshTorus(
+                parameters.major_radius > 0.0F
+                    ? parameters.major_radius
+                    : (part.primitive == Primitive::Pipe ? 0.55F : 0.65F),
+                parameters.tube_radius > 0.0F
+                    ? parameters.tube_radius
+                    : (part.primitive == Primitive::Pipe ? 0.18F : 0.22F),
+                static_cast<int>(parameters.sides == 0
+                    ? (part.primitive == Primitive::Pipe ? 20 : 24)
+                    : parameters.sides),
+                static_cast<int>(parameters.rings == 0 ? 12 : parameters.rings));
+            break;
+        case Primitive::Capsule:
+            generated = GenMeshCylinder(
+                parameters.tube_radius > 0.0F ? parameters.tube_radius : 0.28F,
+                1.45F,
+                static_cast<int>(parameters.sides == 0 ? 16 : parameters.sides));
+            break;
+        case Primitive::RoundedBox:
+            generated = GenMeshCube(1.0F, 1.0F, 1.0F);
+            break;
+        default:
+            break;
+        }
+        if (generated.vertexCount > 0) {
+            mesh = &generated;
+        }
     }
-    rlPushMatrix();
-    rlTranslatef(t.position.x, t.position.y, t.position.z);
-    rlTranslatef(t.pivot.x, t.pivot.y, t.pivot.z);
-    rlRotatef(t.rotation.z, 0.0F, 0.0F, 1.0F);
-    rlRotatef(t.rotation.y, 0.0F, 1.0F, 0.0F);
-    rlRotatef(t.rotation.x, 1.0F, 0.0F, 0.0F);
-    rlScalef(t.scale.x, t.scale.y, t.scale.z);
-    rlTranslatef(-t.pivot.x, -t.pivot.y, -t.pivot.z);
-    switch (part.primitive) {
-    case Primitive::Cube: DrawCube({}, 1.0F, 1.0F, 1.0F, color); break;
-    case Primitive::Wedge: draw_wedge(color); break;
-    case Primitive::Cylinder: DrawCylinder({}, 0.5F, 0.5F, 1.0F, 20, color); break;
-    case Primitive::Cone: DrawCylinder({}, 0.5F, 0.0F, 1.0F, 20, color); break;
-    case Primitive::Sphere: DrawSphere({}, 0.5F, color); break;
-    case Primitive::Plane: DrawCube({}, 1.0F, 0.02F, 1.0F, color); break;
+    if (mesh == nullptr) return;
+    mesh_cache.set_part_material(part.material_override.value_or(default_material));
+    ::Color color = ray_color(part.color);
+    color.a = static_cast<unsigned char>(
+        static_cast<float>(color.a) * std::clamp(part.opacity, 0.0F, 1.0F) + 0.5F);
+    if (part.blend == BlendMode::AlphaBlend || part.blend == BlendMode::Cutout) {
+        BeginBlendMode(BLEND_ALPHA);
     }
-    rlPopMatrix();
+    DrawMesh(*mesh, mesh_cache.material_for(color), part_transform(t));
+    if (part.blend == BlendMode::AlphaBlend || part.blend == BlendMode::Cutout) {
+        EndBlendMode();
+    }
+    if (generated.vertexCount > 0) UnloadMesh(generated);
+}
+
+enum class SelectionKind {
+    None,
+    Part,
+    Group,
+};
+
+struct SelectionState {
+    SelectionKind kind{SelectionKind::None};
+    PartId part_id{};
+    std::vector<std::string> group_path{};
+    RayCollision collision{};
+
+    void clear() {
+        kind = SelectionKind::None;
+        part_id = 0;
+        group_path.clear();
+        collision = {};
+    }
+};
+
+struct PickResult {
+    PartId part_id{};
+    RayCollision collision{};
+};
+
+struct MouseGesture {
+    ::Vector2 press_position{};
+    bool active{false};
+    bool dragged{false};
+    bool started_in_viewport{false};
+    bool select_group{false};
+};
+
+constexpr int kStatusBarHeight = 52;
+constexpr int kInspectorWidth = 310;
+constexpr float kClickDragThreshold = 5.0F;
+
+bool path_matches(const std::vector<std::string>& path,
+                  const std::vector<std::string>& prefix) {
+    if (path.size() < prefix.size()) return false;
+    for (std::size_t index = 0; index < prefix.size(); ++index) {
+        if (path[index] != prefix[index]) return false;
+    }
+    return true;
+}
+
+bool selection_contains(const SelectionState& selection, const Part& part) {
+    if (selection.kind == SelectionKind::Part) return selection.part_id == part.id;
+    if (selection.kind == SelectionKind::Group) {
+        return path_matches(part.group_path, selection.group_path);
+    }
+    return false;
+}
+
+std::string join_group_path(const std::vector<std::string>& path) {
+    std::string result;
+    for (const std::string& name : path) {
+        if (!result.empty()) result += " / ";
+        result += name;
+    }
+    return result;
+}
+
+std::string format_vec3(const Vec3& value) {
+    std::ostringstream output;
+    output << std::fixed << std::setprecision(2)
+           << value.x << ", " << value.y << ", " << value.z;
+    return output.str();
+}
+
+std::string format_float(float value) {
+    std::ostringstream output;
+    output << std::fixed << std::setprecision(2) << value;
+    return output.str();
+}
+
+BoundingBox transformed_bounds(const BoundingBox& bounds, const Matrix& transform) {
+    const std::array<::Vector3, 8> corners{{
+        {bounds.min.x, bounds.min.y, bounds.min.z},
+        {bounds.max.x, bounds.min.y, bounds.min.z},
+        {bounds.min.x, bounds.max.y, bounds.min.z},
+        {bounds.max.x, bounds.max.y, bounds.min.z},
+        {bounds.min.x, bounds.min.y, bounds.max.z},
+        {bounds.max.x, bounds.min.y, bounds.max.z},
+        {bounds.min.x, bounds.max.y, bounds.max.z},
+        {bounds.max.x, bounds.max.y, bounds.max.z},
+    }};
+    BoundingBox result{Vector3Transform(corners.front(), transform),
+                       Vector3Transform(corners.front(), transform)};
+    for (std::size_t index = 1; index < corners.size(); ++index) {
+        const ::Vector3 point = Vector3Transform(corners[index], transform);
+        result.min.x = std::min(result.min.x, point.x);
+        result.min.y = std::min(result.min.y, point.y);
+        result.min.z = std::min(result.min.z, point.z);
+        result.max.x = std::max(result.max.x, point.x);
+        result.max.y = std::max(result.max.y, point.y);
+        result.max.z = std::max(result.max.z, point.z);
+    }
+    return result;
+}
+
+std::optional<PickResult> pick_part(const ModelDocument& model, const Camera3D& camera,
+                                    ::Vector2 mouse_position,
+                                    const PrimitiveMeshCache& mesh_cache) {
+    const Ray ray = GetScreenToWorldRay(mouse_position, camera);
+    std::optional<PickResult> closest;
+    for (const Part& part : model.parts()) {
+        const Mesh* mesh = mesh_cache.mesh_for(part.primitive);
+        const BoundingBox* local_bounds = mesh_cache.bounds_for(part.primitive);
+        if (mesh == nullptr || local_bounds == nullptr) continue;
+
+        const Matrix transform = part_transform(part.transform);
+        RayCollision collision{};
+        if (mesh->vertices != nullptr) {
+            collision = GetRayCollisionMesh(ray, *mesh, transform);
+        } else {
+            collision = GetRayCollisionBox(ray, transformed_bounds(*local_bounds, transform));
+        }
+        if (!collision.hit || collision.distance < 0.0F) continue;
+        if (!closest || collision.distance < closest->collision.distance) {
+            closest = PickResult{part.id, collision};
+        }
+    }
+    return closest;
+}
+
+void draw_selection_bounds(const Part& part, const PrimitiveMeshCache& mesh_cache,
+                           ::Color color) {
+    const BoundingBox* local_bounds = mesh_cache.bounds_for(part.primitive);
+    if (local_bounds == nullptr) return;
+    DrawBoundingBox(transformed_bounds(*local_bounds, part_transform(part.transform)), color);
 }
 
 std::string concise_diagnostic(const EvaluationResult& result) {
@@ -262,8 +597,27 @@ std::string concise_diagnostic(const EvaluationResult& result) {
     return text;
 }
 
-void update_orbit(Camera3D& camera, float& yaw, float& pitch, float& distance) {
-    if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+void update_mouse_gesture(MouseGesture& gesture, bool started_in_viewport) {
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        gesture.press_position = GetMousePosition();
+        gesture.active = true;
+        gesture.dragged = false;
+        gesture.started_in_viewport = started_in_viewport;
+        gesture.select_group = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+    }
+    if (gesture.active && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+        const ::Vector2 delta = GetMousePosition() - gesture.press_position;
+        if (std::fabs(delta.x) > kClickDragThreshold ||
+            std::fabs(delta.y) > kClickDragThreshold) {
+            gesture.dragged = true;
+        }
+    }
+}
+
+void update_orbit(Camera3D& camera, float& yaw, float& pitch, float& distance,
+                  MouseGesture& gesture, bool started_in_viewport) {
+    update_mouse_gesture(gesture, started_in_viewport);
+    if (gesture.started_in_viewport && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
         const ::Vector2 delta = GetMouseDelta();
         yaw -= delta.x * 0.006F;
         pitch = std::clamp(pitch - delta.y * 0.006F, -1.45F, 1.45F);
@@ -281,36 +635,154 @@ void update_orbit(Camera3D& camera, float& yaw, float& pitch, float& distance) {
                        camera.target.z + horizontal * std::cos(yaw)};
 }
 
-void draw_error_overlay(const std::string& error) {
-    if (error.empty()) return;
-    const int height = 42;
-    DrawRectangle(0, GetScreenHeight() - height, GetScreenWidth(), height,
-                  Fade(::Color{90, 12, 18, 255}, 0.94F));
-    const std::string shown = error.size() > 180 ? error.substr(0, 177) + "..." : error;
-    DrawText(shown.c_str(), 14, GetScreenHeight() - 29, 18, ::Color{245, 245, 245, 255});
+void draw_status_bar(const ModelDocument& model, const SelectionState& selection,
+                     const std::string& error, bool orbiting) {
+    const int top = GetScreenHeight() - kStatusBarHeight;
+    DrawRectangle(0, top, GetScreenWidth(), kStatusBarHeight,
+                  Fade(::Color{18, 21, 26, 255}, 0.96F));
+
+    std::string selection_text = "No selection";
+    if (selection.kind == SelectionKind::Part) {
+        const Part* part = model.find(selection.part_id);
+        if (part != nullptr) {
+            selection_text = "Part #" + std::to_string(part->id);
+            if (!part->name.empty()) selection_text += " \"" + part->name + "\"";
+            if (!part->group_path.empty()) {
+                selection_text += "  group: " + join_group_path(part->group_path);
+            }
+        }
+    } else if (selection.kind == SelectionKind::Group) {
+        std::size_t member_count = 0;
+        for (const Part& part : model.parts()) {
+            if (selection_contains(selection, part)) ++member_count;
+        }
+        selection_text = "Group: " + join_group_path(selection.group_path) +
+                         "  (" + std::to_string(member_count) + " parts)";
+    }
+    DrawText(selection_text.c_str(), 14, top + 7, 18,
+             selection.kind == SelectionKind::None
+                 ? ::Color{190, 196, 205, 255}
+                 : ::Color{255, 220, 90, 255});
+
+    std::string hint;
+    if (!error.empty()) {
+        hint = error.size() > 150 ? error.substr(0, 147) + "..." : error;
+        DrawText(hint.c_str(), 14, top + 30, 14, ::Color{255, 150, 150, 255});
+    } else {
+        hint = orbiting ? "click: select  shift-click: group  drag: orbit  wheel: zoom"
+                        : "click: select  shift-click: group";
+        DrawText(hint.c_str(), 14, top + 30, 14, ::Color{155, 165, 178, 255});
+    }
 }
 
-Camera3D fixed_camera(ViewportCameraMode mode) {
+void draw_inspector(const ModelDocument& model, const SelectionState& selection) {
+    if (selection.kind == SelectionKind::None) return;
+    const int x = GetScreenWidth() - kInspectorWidth;
+    const int height = GetScreenHeight() - kStatusBarHeight;
+    DrawRectangle(x, 0, kInspectorWidth, height, Fade(::Color{16, 19, 24, 255}, 0.94F));
+    DrawLine(x, 0, x, height, ::Color{90, 100, 115, 255});
+    DrawText("Inspection", x + 16, 16, 22, ::Color{245, 245, 245, 255});
+
+    std::vector<std::string> lines;
+    if (selection.kind == SelectionKind::Group) {
+        lines.push_back("kind: group");
+        lines.push_back("path: " + join_group_path(selection.group_path));
+        std::size_t member_count = 0;
+        for (const Part& part : model.parts()) {
+            if (selection_contains(selection, part)) ++member_count;
+        }
+        lines.push_back("parts: " + std::to_string(member_count));
+    } else if (const Part* part = model.find(selection.part_id)) {
+        lines.push_back("kind: part");
+        lines.push_back("id: " + std::to_string(part->id));
+        lines.push_back("primitive: " + std::string(primitive_name(part->primitive)));
+        lines.push_back("name: " + (part->name.empty() ? "<unnamed>" : part->name));
+        lines.push_back("group: " +
+                        (part->group_path.empty() ? "<none>" : join_group_path(part->group_path)));
+        lines.push_back("position: " + format_vec3(part->transform.position));
+        lines.push_back("rotation: " + format_vec3(part->transform.rotation));
+        lines.push_back("scale: " + format_vec3(part->transform.scale));
+        lines.push_back("pivot: " + format_vec3(part->transform.pivot));
+        lines.push_back("color: " + format_vec3({part->color.r, part->color.g, part->color.b}));
+        lines.push_back("hit distance: " + format_float(selection.collision.distance));
+    }
+    int y = 56;
+    for (const std::string& line : lines) {
+        DrawText(line.c_str(), x + 16, y, 16, ::Color{205, 212, 222, 255});
+        y += 25;
+    }
+}
+
+Camera3D fixed_camera(ViewportCameraMode mode, const ViewportCameraState& authored,
+                      const AssetFraming& framing, const ModelDocument& model,
+                      const PrimitiveMeshCache& mesh_cache) {
     Camera3D camera{};
-    camera.target = {0.0F, 0.75F, 0.0F};
-    camera.up = {0.0F, 1.0F, 0.0F};
-    constexpr float yaw = 0.75F;
-    constexpr float pitch = 0.45F;
-    constexpr float distance = 9.0F;
-    const float horizontal = distance * std::cos(pitch);
-    camera.position = {camera.target.x + horizontal * std::sin(yaw),
-                       camera.target.y + distance * std::sin(pitch),
-                       camera.target.z + horizontal * std::cos(yaw)};
-    camera.fovy = viewport_camera_default_fovy(mode);
+    camera.target = {authored.target.x, authored.target.y, authored.target.z};
+    camera.up = {authored.up.x, authored.up.y, authored.up.z};
+    camera.position = {authored.position.x, authored.position.y, authored.position.z};
+    camera.fovy = viewport_camera_is_orthographic(mode)
+        ? authored.zoom
+        : authored.fovy;
     camera.projection = viewport_camera_is_orthographic(mode)
         ? CAMERA_ORTHOGRAPHIC
         : CAMERA_PERSPECTIVE;
+    if (framing.fit && !model.empty()) {
+        BoundingBox bounds{};
+        bool has_bounds = false;
+        for (const Part& part : model.parts()) {
+            const BoundingBox* local = mesh_cache.bounds_for(part.primitive);
+            if (local == nullptr) continue;
+            const BoundingBox transformed = transformed_bounds(
+                *local, part_transform(part.transform));
+            if (!has_bounds) {
+                bounds = transformed;
+                has_bounds = true;
+                continue;
+            }
+            bounds.min.x = std::min(bounds.min.x, transformed.min.x);
+            bounds.min.y = std::min(bounds.min.y, transformed.min.y);
+            bounds.min.z = std::min(bounds.min.z, transformed.min.z);
+            bounds.max.x = std::max(bounds.max.x, transformed.max.x);
+            bounds.max.y = std::max(bounds.max.y, transformed.max.y);
+            bounds.max.z = std::max(bounds.max.z, transformed.max.z);
+        }
+        if (has_bounds) {
+            ::Vector3 anchor{
+                (bounds.min.x + bounds.max.x) * 0.5F,
+                (bounds.min.y + bounds.max.y) * 0.5F,
+                (bounds.min.z + bounds.max.z) * 0.5F};
+            if (framing.anchor == AssetAnchor::BottomCenter) anchor.y = bounds.min.y;
+            else if (framing.anchor == AssetAnchor::Custom) {
+                anchor = {framing.custom_anchor.x, framing.custom_anchor.y,
+                          framing.custom_anchor.z};
+            }
+            camera.target = anchor;
+            ::Vector3 direction = Vector3Subtract(camera.position, camera.target);
+            if (Vector3Length(direction) < 0.001F) direction = {0.0F, 0.0F, 1.0F};
+            direction = Vector3Normalize(direction);
+            const float width = bounds.max.x - bounds.min.x;
+            const float height = bounds.max.y - bounds.min.y;
+            const float depth = bounds.max.z - bounds.min.z;
+            const float extent = std::max({width, height, depth, 0.1F}) *
+                                 framing.padding;
+            if (camera.projection == CAMERA_ORTHOGRAPHIC) {
+                camera.fovy = std::max(1.0F, extent);
+            } else {
+                constexpr float radians = 3.14159265358979323846F / 180.0F;
+                const float half_fov = std::max(0.5F, camera.fovy * radians * 0.5F);
+                const float distance = std::max(1.0F, extent * 0.5F / std::tan(half_fov));
+                camera.position = Vector3Add(camera.target,
+                                             Vector3Scale(direction, distance));
+            }
+        }
+    }
     return camera;
 }
 
 void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
                             bool orbiting, const ViewportLighting& lighting,
                             const std::string& error, bool transparent,
+                            const SelectionState& selection, bool interactive_ui,
                             const PrimitiveMeshCache& mesh_cache) {
     ClearBackground(transparent ? ::Color{0, 0, 0, 0} : ::Color{24, 27, 32, 255});
     BeginMode3D(camera);
@@ -326,21 +798,45 @@ void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
         DrawLine3D(sun_origin, sun_tip, ::Color{255, 220, 90, 220});
         DrawSphere(sun_tip, 0.12F, ::Color{255, 220, 90, 255});
     }
-    for (const Part& part : model.parts()) draw_part(part, lighting, mesh_cache);
+    mesh_cache.set_frame(lighting, camera.position);
+    // Keep opaque/cutout depth writes ahead of alpha-blended parts. The
+    // document order remains the deterministic tie-breaker for translucent
+    // assets; authors can order those parts back-to-front when needed.
+    for (const Part& part : model.parts()) {
+        if (part.blend == BlendMode::AlphaBlend) continue;
+        draw_part(part, model.material_default(), mesh_cache);
+    }
+    for (const Part& part : model.parts()) {
+        if (part.blend != BlendMode::AlphaBlend) continue;
+        draw_part(part, model.material_default(), mesh_cache);
+    }
+    if (interactive_ui && selection.kind != SelectionKind::None) {
+        for (const Part& part : model.parts()) {
+            if (selection_contains(selection, part)) {
+                draw_selection_bounds(part, mesh_cache, ::Color{255, 220, 90, 255});
+            }
+        }
+    }
     EndMode3D();
-    if (!transparent) {
+    if (!transparent && interactive_ui) {
         DrawText(orbiting ? "drag: orbit   wheel: zoom" : "fixed camera", 12, 10, 16,
                  ::Color{190, 196, 205, 255});
-        draw_error_overlay(error);
+        draw_inspector(model, selection);
+        draw_status_bar(model, selection, error, orbiting);
+    } else if (!transparent) {
+        DrawText(orbiting ? "drag: orbit   wheel: zoom" : "fixed camera", 12, 10, 16,
+                 ::Color{190, 196, 205, 255});
     }
 }
 
 void draw_viewport_frame(const ModelDocument& model, const Camera3D& camera,
                          bool orbiting, const ViewportLighting& lighting,
                          const std::string& error, bool transparent,
+                         const SelectionState& selection, bool interactive_ui,
                          const PrimitiveMeshCache& mesh_cache) {
     BeginDrawing();
-    draw_viewport_contents(model, camera, orbiting, lighting, error, transparent, mesh_cache);
+    draw_viewport_contents(model, camera, orbiting, lighting, error, transparent,
+                           selection, interactive_ui, mesh_cache);
     EndDrawing();
 }
 
@@ -357,6 +853,12 @@ int run_capture(const LiveAppOptions& options) {
     if (!std::filesystem::is_directory(parent, filesystem_error)) {
         std::fprintf(stderr, "CAPTURE: output parent is not an existing directory: %s\n",
                      parent.string().c_str());
+        return 1;
+    }
+    if (options.captures_directory &&
+        !std::filesystem::is_directory(*options.captures_directory, filesystem_error)) {
+        std::fprintf(stderr, "CAPTURE: capture directory is not an existing directory: %s\n",
+                     options.captures_directory->string().c_str());
         return 1;
     }
 
@@ -394,9 +896,11 @@ int run_capture(const LiveAppOptions& options) {
         return 1;
     }
     PrimitiveMeshCache mesh_cache;
-    (void)mesh_cache.initialize();
-    const Camera3D camera = fixed_camera(*result.camera_mode);
-    const ViewportLighting lighting = *result.lighting;
+    if (!mesh_cache.initialize()) {
+        std::fprintf(stderr, "CAPTURE: renderer initialization failed\n");
+        CloseWindow();
+        return 1;
+    }
     RenderTexture2D target = LoadRenderTexture(options.width, options.height);
     if (!IsRenderTextureValid(target)) {
         std::fprintf(stderr, "CAPTURE: render target initialization failed\n");
@@ -404,43 +908,91 @@ int run_capture(const LiveAppOptions& options) {
         CloseWindow();
         return 1;
     }
-    for (int frame = 1; frame <= 2; ++frame) {
-        BeginTextureMode(target);
-        draw_viewport_contents(model, camera, false, lighting, {}, options.transparent,
-                               mesh_cache);
-        EndTextureMode();
-        std::fprintf(stderr, "CAPTURE: deterministic frame %d/2\n", frame);
-    }
+    const auto export_snapshot = [&](const ModelDocument& snapshot_model,
+                                     ViewportCameraMode mode,
+                                     const ViewportLighting& snapshot_lighting,
+                                     const ViewportCameraState& snapshot_camera,
+                                     const AssetFraming& snapshot_framing,
+                                     const std::filesystem::path& output_path,
+                                     std::string_view label) {
+        const Camera3D camera = fixed_camera(mode, snapshot_camera, snapshot_framing,
+                                             snapshot_model, mesh_cache);
+        for (int frame = 1; frame <= 2; ++frame) {
+            BeginTextureMode(target);
+            const SelectionState no_selection;
+            draw_viewport_contents(snapshot_model, camera, false, snapshot_lighting, {},
+                                   options.transparent, no_selection, false, mesh_cache);
+            EndTextureMode();
+            if (label == "final") {
+                std::fprintf(stderr, "CAPTURE: deterministic frame %d/2\n", frame);
+            } else {
+                std::fprintf(stderr, "CAPTURE: %s deterministic frame %d/2\n",
+                             std::string(label).c_str(), frame);
+            }
+        }
 
-    Image image = LoadImageFromTexture(target.texture);
-    const bool loaded = image.data != nullptr && image.width == options.width &&
-                        image.height == options.height;
-    if (loaded && !options.transparent) {
-        // Some software framebuffer paths leave unused alpha bits undefined
-        // even after an opaque clear. The non-transparent capture contract is
-        // an opaque PNG, so normalize the RGBA export explicitly. Transparent
-        // captures retain the render texture's mixed alpha values.
-        auto* pixels = static_cast<unsigned char*>(image.data);
-        const std::size_t pixel_count = static_cast<std::size_t>(image.width) *
-                                         static_cast<std::size_t>(image.height);
-        for (std::size_t index = 0; index < pixel_count; ++index) {
-            pixels[index * 4U + 3U] = 255;
+        Image image = LoadImageFromTexture(target.texture);
+        const bool loaded = image.data != nullptr && image.width == options.width &&
+                            image.height == options.height;
+        if (loaded && !options.transparent) {
+            auto* pixels = static_cast<unsigned char*>(image.data);
+            const std::size_t pixel_count = static_cast<std::size_t>(image.width) *
+                                             static_cast<std::size_t>(image.height);
+            for (std::size_t index = 0; index < pixel_count; ++index) {
+                pixels[index * 4U + 3U] = 255;
+            }
+        }
+        if (loaded) ImageFlipVertical(&image);
+        const bool exported = loaded && ExportImage(image, output_path.string().c_str());
+        if (image.data != nullptr) UnloadImage(image);
+        if (label == "final") {
+            std::fprintf(stderr, "CAPTURE: export %s: %s\n",
+                         exported ? "succeeded" : "failed",
+                         output_path.string().c_str());
+        } else {
+            std::fprintf(stderr, "CAPTURE: %s %s: %s\n",
+                         std::string(label).c_str(),
+                         exported ? "export succeeded" : "export failed",
+                         output_path.string().c_str());
+        }
+        return exported;
+    };
+
+    bool exported = export_snapshot(model, *result.camera_mode, *result.lighting,
+                                    *result.camera, *result.framing,
+                                    *options.screenshot_path, "final");
+    if (exported && options.captures_directory) {
+        std::ofstream manifest(*options.captures_directory / "manifest.json");
+        if (!manifest) {
+            std::fprintf(stderr, "CAPTURE: cannot write capture manifest\n");
+            exported = false;
+        } else {
+            manifest << "{\"schemaVersion\":1,\"captures\":[";
+            for (std::size_t index = 0; index < result.captures.size(); ++index) {
+                if (index != 0) manifest << ',';
+                std::ostringstream filename;
+                filename << "capture-" << std::setw(3) << std::setfill('0') << index << ".png";
+                const std::filesystem::path capture_path =
+                    *options.captures_directory / filename.str();
+                const CaptureSnapshot& snapshot = result.captures[index];
+                if (!export_snapshot(snapshot.model, snapshot.camera_mode, snapshot.lighting,
+                                     snapshot.camera, snapshot.framing, capture_path,
+                                     filename.str())) {
+                    exported = false;
+                    break;
+                }
+                manifest << "{\"index\":" << index << ",\"file\":\""
+                         << filename.str() << "\",\"parts\":" << snapshot.model.size()
+                         << ",\"camera\":\""
+                         << viewport_camera_mode_name(snapshot.camera_mode) << "\"}";
+            }
+            manifest << "]}\n";
         }
     }
-    if (loaded) ImageFlipVertical(&image);
-    const bool exported = loaded && ExportImage(image, options.screenshot_path->string().c_str());
-    if (image.data != nullptr) UnloadImage(image);
     UnloadRenderTexture(target);
     mesh_cache.unload();
     CloseWindow();
-    if (!exported) {
-        std::fprintf(stderr, "CAPTURE: export failed: %s\n",
-                     options.screenshot_path->string().c_str());
-        return 1;
-    }
-    std::fprintf(stderr, "CAPTURE: export succeeded: %s\n",
-                 options.screenshot_path->string().c_str());
-    return 0;
+    return exported ? 0 : 1;
 }
 
 }  // namespace
@@ -460,7 +1012,11 @@ int run_live_app(const LiveAppOptions& options) {
     InitWindow(options.width, options.height, "3dshit live");
     SetTargetFPS(60);
     PrimitiveMeshCache mesh_cache;
-    (void)mesh_cache.initialize();
+    if (!mesh_cache.initialize()) {
+        TraceLog(LOG_ERROR, "LIVE: renderer initialization failed");
+        CloseWindow();
+        return 1;
+    }
 
     Camera3D camera{};
     camera.target = {0.0F, 0.75F, 0.0F};
@@ -468,7 +1024,8 @@ int run_live_app(const LiveAppOptions& options) {
     camera.fovy = 45.0F;
     camera.projection = CAMERA_PERSPECTIVE;
     float yaw = 0.75F, pitch = 0.45F, distance = 9.0F;
-    update_orbit(camera, yaw, pitch, distance);
+    MouseGesture mouse_gesture;
+    update_orbit(camera, yaw, pitch, distance, mouse_gesture, false);
 
     FileWatcher watcher(options.source_path);
     ModelDocument model;
@@ -477,6 +1034,7 @@ int run_live_app(const LiveAppOptions& options) {
     bool valid = false;
     ViewportCameraMode camera_mode = ViewportCameraMode::OrbitPerspective;
     ViewportLighting lighting;
+    SelectionState selection;
     camera.projection = viewport_camera_is_orthographic(camera_mode)
         ? CAMERA_ORTHOGRAPHIC
         : CAMERA_PERSPECTIVE;
@@ -514,6 +1072,7 @@ int run_live_app(const LiveAppOptions& options) {
                                                     : CAMERA_PERSPECTIVE;
                 camera_mode = next_mode;
                 lighting = next_lighting;
+                selection.clear();
                 error.clear();
                 valid = true;
                 TraceLog(LOG_INFO, "LIVE: generation %llu committed (%llu parts)",
@@ -527,9 +1086,47 @@ int run_live_app(const LiveAppOptions& options) {
         }
 
         const bool orbiting = viewport_camera_is_orbiting(camera_mode);
-        if (orbiting) update_orbit(camera, yaw, pitch, distance);
+        const int interactive_right = selection.kind == SelectionKind::None
+            ? GetScreenWidth()
+            : GetScreenWidth() - kInspectorWidth;
+        const ::Vector2 mouse_position = GetMousePosition();
+        const bool started_in_viewport =
+            mouse_position.x >= 0.0F && mouse_position.x < static_cast<float>(interactive_right) &&
+            mouse_position.y >= 0.0F &&
+            mouse_position.y < static_cast<float>(GetScreenHeight() - kStatusBarHeight);
+        if (orbiting) {
+            update_orbit(camera, yaw, pitch, distance, mouse_gesture, started_in_viewport);
+        } else {
+            update_mouse_gesture(mouse_gesture, started_in_viewport);
+        }
+
+        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && mouse_gesture.active) {
+            if (mouse_gesture.started_in_viewport && !mouse_gesture.dragged) {
+                const auto picked = pick_part(model, camera, GetMousePosition(), mesh_cache);
+                if (!picked) {
+                    selection.clear();
+                } else {
+                    const Part* part = model.find(picked->part_id);
+                    if (part == nullptr) {
+                        selection.clear();
+                    } else if (mouse_gesture.select_group &&
+                               !part->group_path.empty()) {
+                        selection.kind = SelectionKind::Group;
+                        selection.part_id = 0;
+                        selection.group_path = part->group_path;
+                        selection.collision = picked->collision;
+                    } else {
+                        selection.kind = SelectionKind::Part;
+                        selection.part_id = part->id;
+                        selection.group_path.clear();
+                        selection.collision = picked->collision;
+                    }
+                }
+            }
+            mouse_gesture.active = false;
+        }
         draw_viewport_frame(model, camera, orbiting, lighting, error, options.transparent,
-                            mesh_cache);
+                            selection, true, mesh_cache);
     }
 
     mesh_cache.unload();

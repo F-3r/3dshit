@@ -13,6 +13,7 @@
 #include <limits>
 #include <set>
 #include <string>
+#include <utility>
 
 using namespace threedshit;
 
@@ -22,7 +23,7 @@ bool close(float left, float right) { return std::fabs(left - right) < 0.0001F; 
 
 void catalog_exposes_each_builtin_once() {
     PartCatalog catalog;
-    assert(catalog.definitions().size() == 6);
+    assert(catalog.definitions().size() == 10);
     std::set<std::string_view> words;
     for (const PartDefinition& definition : catalog.definitions()) {
         assert(!definition.word.empty());
@@ -185,6 +186,39 @@ void selects_viewport_lighting_atomically() {
     assert(bad_direction.diagnostics.size() == 1);
     assert(bad_direction.diagnostics.front().message ==
            "'light-direction' expects: x y z");
+}
+
+void stores_renderer_independent_material_metadata() {
+    ModelDocument model;
+    const EvaluationResult result = evaluate("3dshit 1\ncube add", model);
+    assert(result.ok());
+    assert(model.material_default() == MaterialStyle{});
+    assert(!model.parts().front().material_override.has_value());
+
+    Part reserved{0, Primitive::Sphere};
+    reserved.material_override = MaterialStyle{1.0F, 0.75F, 0.1F};
+    ModelDocument with_override;
+    with_override.add(reserved);
+    assert(with_override.validate().empty());
+    assert((with_override.parts().front().material_override ==
+            std::optional<MaterialStyle>{MaterialStyle{1.0F, 0.75F, 0.1F}}));
+
+    Part invalid{0, Primitive::Cube};
+    invalid.material_override = MaterialStyle{0.0F, 2.0F, 0.25F};
+    ModelDocument invalid_model;
+    invalid_model.add(std::move(invalid));
+    const auto diagnostics = invalid_model.validate();
+    assert(diagnostics.size() == 1);
+    assert(diagnostics.front().message ==
+           "material components must be finite and in [0, 1]");
+
+    ModelDocument invalid_default;
+    invalid_default.set_material_default(MaterialStyle{0.0F, 0.5F, 1.5F});
+    const auto default_diagnostics = invalid_default.validate();
+    assert(default_diagnostics.size() == 1);
+    assert(default_diagnostics.front().global);
+    assert(default_diagnostics.front().message ==
+           "material defaults must be finite and in [0, 1]");
 }
 
 void versions_the_language_explicitly_and_compatibly() {
@@ -561,11 +595,16 @@ validate
     assert(result.ok());
     assert(model.size() == 1);
     assert(result.output.size() == 4);
-    assert(result.output[0].starts_with("cube wedge cylinder cone sphere plane "));
+    assert(result.output[0].starts_with(
+        "cube wedge cylinder cone sphere plane torus capsule pipe rounded-box "));
     assert(result.output[0].ends_with(
         "validate constant group end-group if else then camera-perspective "
         "camera-orthographic camera-fixed-perspective camera-fixed-orthographic "
-        "light-direction light-intensity "
+        "light-direction light-intensity sides rings segments top-radius "
+        "major-radius tube-radius corner-radius bevel-segments mirror-x mirror-y "
+        "mirror-z radial-add planar-add opacity opaque cutout alpha-blend "
+        "camera-position camera-target camera-up camera-fov camera-zoom camera-orbit capture "
+        "frame-fit anchor-center anchor-bottom anchor-custom frame-padding "
         "a-shape z-shape"));
     assert(result.output[1] == "cube ( -- part ) Create a cube.");
     assert(result.output[2] == "a-shape ( user-defined )");
@@ -687,6 +726,140 @@ void rejects_invalid_or_unbounded_groups_atomically() {
         "\"outer\" group \"inner\" group end-group end-group", model);
     assert(!too_deep);
     assert(too_deep.diagnostics[0].message == "group depth limit exceeded");
+    assert(model.size() == 1);
+}
+
+void evaluates_parameterized_primitives_and_symmetry() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+torus 12 sides 8 rings 0.8 major-radius 0.2 tube-radius
+  "ring" name
+  mirror-x
+  add
+capsule 10 sides add
+rounded-box 3 bevel-segments 0.25 corner-radius add
+cube "ray" name 4 45 radial-add
+plane "grid" name 2 2 1.5 planar-add
+)", model);
+    assert(result.ok());
+    assert(model.size() == 1 + 1 + 1 + 4 + 4);
+    assert(model.parts()[0].primitive == Primitive::Torus);
+    assert(model.parts()[0].parameters.sides == 12);
+    assert(model.parts()[0].parameters.rings == 8);
+    assert(close(model.parts()[0].parameters.major_radius, 0.8F));
+    assert(close(model.parts()[0].parameters.tube_radius, 0.2F));
+    assert(model.parts()[0].transform.scale.x == -1.0F);
+    assert(model.parts()[3].name == "ray[radial-0]");
+    assert(model.parts()[6].name == "ray[radial-3]");
+    assert(model.parts()[7].name == "grid[grid-0-0]");
+    assert(model.parts()[10].name == "grid[grid-1-1]");
+    for (std::size_t index = 0; index < model.size(); ++index) {
+        assert(model.parts()[index].id == index + 1);
+    }
+}
+
+void rejects_unbounded_primitive_parameters_atomically() {
+    ModelDocument model;
+    assert(evaluate("cube add", model));
+    const auto check = [&](std::string_view source, std::string_view message) {
+        const auto result = evaluate(source, model);
+        assert(!result);
+        assert(result.diagnostics.size() == 1);
+        assert(result.diagnostics.front().message == message);
+        assert(model.size() == 1);
+        assert(model.parts().front().primitive == Primitive::Cube);
+    };
+    check("torus 2 sides add", "'sides' expects a count in [3,64]");
+    check("sphere 65 rings add", "'rings' expects a count in [3,64]");
+    check("rounded-box 9 bevel-segments add",
+          "'bevel-segments' expects a count in [1,8]");
+    check("cube 17 0 radial-add",
+          "'radial-add' expects a non-zero angle in [-360,360]");
+    check("cube 0 2 1 planar-add", "'planar-add' expects a count in [1,16]");
+}
+
+void evaluates_per_part_transparency() {
+    ModelDocument model;
+    const auto result = evaluate(
+        "cube \"frame\" name opaque add "
+        "sphere \"lens\" name 0.35 opacity alpha-blend add "
+        "plane \"mask\" name 0.5 opacity cutout add", model);
+    assert(result.ok());
+    assert(model.size() == 3);
+    assert(model.parts()[0].blend == BlendMode::Opaque);
+    assert(close(model.parts()[0].opacity, 1.0F));
+    assert(model.parts()[1].blend == BlendMode::AlphaBlend);
+    assert(close(model.parts()[1].opacity, 0.35F));
+    assert(model.parts()[2].blend == BlendMode::Cutout);
+    assert(close(model.parts()[2].opacity, 0.5F));
+
+    const auto invalid = evaluate("cube 1.1 opacity add", model);
+    assert(!invalid);
+    assert(invalid.diagnostics.front().message ==
+           "'opacity' expects a number in [0,1]");
+    assert(model.size() == 3);
+}
+
+void evaluates_flattened_components_atomically() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+: wheel
+  cylinder
+    0 0 0 position
+    0.3 0.18 0.3 scale
+    "#1f2937" color
+    "wheel" name
+    add
+;
+component wheel
+
+wheel
+  2 0 0 position
+  1 1 1 scale
+  add
+)", model);
+    assert(result.ok());
+    assert(model.size() == 1);
+    assert(model.parts().front().name == "wheel");
+    assert(model.parts().front().transform.position == (Vec3{2.0F, 0.0F, 0.0F}));
+    assert(model.parts().front().transform.scale == (Vec3{0.3F, 0.18F, 0.3F}));
+
+    const auto nested = evaluate(R"(
+: pin cube "pin" name add ;
+component pin
+: assembly
+  pin 1 0 0 position add
+  pin -1 0 0 position add
+;
+component assembly
+assembly 2 3 4 scale add
+)", model);
+    assert(nested);
+    assert(model.size() == 2);
+    assert(model.parts()[0].name == "pin");
+    assert(model.parts()[0].transform.position == (Vec3{2.0F, 0.0F, 0.0F}));
+    assert(model.parts()[1].transform.position == (Vec3{-2.0F, 0.0F, 0.0F}));
+    assert(model.parts()[0].transform.scale == (Vec3{2.0F, 3.0F, 4.0F}));
+}
+
+void records_scripted_capture_checkpoints_atomically() {
+    ModelDocument model;
+    const auto result = evaluate(
+        "cube add frame-fit anchor-bottom 1.5 frame-padding capture "
+        "10 2 8 camera-position 0 0 3 camera-target capture", model);
+    assert(result.ok());
+    assert(result.captures.size() == 2);
+    assert(result.captures[0].model.size() == 1);
+    assert(result.captures[1].model.size() == 1);
+    assert(result.captures[0].framing.fit);
+    assert(result.captures[0].framing.anchor == AssetAnchor::BottomCenter);
+    assert(close(result.captures[0].framing.padding, 1.5F));
+    assert(result.captures[1].camera.position == (Vec3{10.0F, 2.0F, 8.0F}));
+    assert(result.captures[1].camera.target == (Vec3{0.0F, 0.0F, 3.0F}));
+
+    const auto failed = evaluate("cube add capture unknown", model);
+    assert(!failed);
+    assert(failed.captures.empty());
     assert(model.size() == 1);
 }
 
@@ -987,6 +1160,7 @@ int main() {
     selects_viewport_camera_modes_atomically();
     classifies_and_bounds_viewport_camera_state();
     selects_viewport_lighting_atomically();
+    stores_renderer_independent_material_metadata();
     versions_the_language_explicitly_and_compatibly();
     accepts_explicit_transaction_markers();
     duplicates_unfinished_parts_independently();
@@ -1003,6 +1177,11 @@ int main() {
     rejects_invalid_constants_atomically();
     evaluates_nested_part_groups();
     rejects_invalid_or_unbounded_groups_atomically();
+    evaluates_parameterized_primitives_and_symmetry();
+    rejects_unbounded_primitive_parameters_atomically();
+    evaluates_per_part_transparency();
+    evaluates_flattened_components_atomically();
+    records_scripted_capture_checkpoints_atomically();
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();
     cancellation_is_atomic();

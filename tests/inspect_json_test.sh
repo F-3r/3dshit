@@ -26,8 +26,10 @@ grep -F '"ok":true' "$output" >/dev/null
 grep -F '"schemaVersion":1' "$output" >/dev/null
 grep -F '"languageVersion":1' "$output" >/dev/null
 grep -F '"cameraMode":"orbit-perspective"' "$output" >/dev/null
-grep -F '"name":"nested","groupPath":["outer","quoted\"slash\\tab\t"]' "$output" >/dev/null
-grep -F '"name":"root","groupPath":[]' "$output" >/dev/null
+grep -F '"material":{"default":{"metallic":0,"roughness":0.5,"specular":0.25,"opacity":1},"perPartOverrides":[]}' "$output" >/dev/null
+grep -F '"name":"nested"' "$output" >/dev/null
+grep -F '"groupPath":["outer","quoted\"slash\\tab\t"]' "$output" >/dev/null
+grep -F '"name":"root"' "$output" >/dev/null
 grep -F '"diagnostics":[]' "$output" >/dev/null
 
 test "$(wc -l <"$output")" -eq 1
@@ -75,6 +77,7 @@ grep -F '"ok":false' "$output" >/dev/null
 grep -F '"model":null' "$output" >/dev/null
 grep -F '"cameraMode":null' "$output" >/dev/null
 grep -F '"lighting":null' "$output" >/dev/null
+grep -F '"material":null' "$output" >/dev/null
 grep -F '"diagnostics":[{"line":2,"column":1,"message":"unknown word '\''unknown'\''"}]' "$output" >/dev/null
 
 printf '3dshit latest\n' >"$failure_fixture"

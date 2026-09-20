@@ -19,13 +19,29 @@ rm -f test-results/hello.png test-results/adversarial-showcase.png \
     test-results/adversarial-showcase.inspect.json test-results/fuzz-seed.png \
     test-results/fuzz-seed.inspect.json test-results/complex-repeat.png \
     test-results/complex-repeat.inspect.json test-results/complex-repeat.log \
+    test-results/material-lighting.png test-results/material-lighting.inspect.json \
     test-results/reference-tour.png test-results/reference-tour.inspect.json \
     test-results/package-smoke.png test-results/package-smoke.inspect.json \
     test-results/png-output-contract.png \
     test-results/png-output-contract.inspect.json \
     test-results/package-linux-tz-a.tar.gz test-results/package-linux-tz-b.tar.gz \
     test-results/reproducible-build.png \
-    test-results/reproducible-build.inspect.json
+    test-results/reproducible-build.inspect.json \
+    test-results/primitive-gallery.png \
+    test-results/primitive-gallery.inspect.json \
+    test-results/component-showcase.png \
+    test-results/component-showcase.inspect.json \
+    test-results/transparency-study.png \
+    test-results/transparency-study.inspect.json \
+    test-results/stylized-recipes.png \
+    test-results/stylized-recipes.inspect.json
+mkdir -p test-results/capture-turntable
+rm -f test-results/capture-turntable/capture-000.png \
+    test-results/capture-turntable/capture-001.png \
+    test-results/capture-turntable/capture-002.png \
+    test-results/capture-turntable/manifest.json \
+    test-results/capture-turntable.inspect.json \
+    test-results/capture-turntable.png
 
 make test-core
 make test-adversarial
@@ -76,6 +92,12 @@ xvfb-run -a -s "-screen 0 1440x1000x24" \
     > test-results/complex-repeat.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
+    ./build/linux/3dshit render examples/material-lighting.3dshit \
+    --output test-results/material-lighting.png
+./build/linux/3dshit inspect examples/material-lighting.3dshit --json \
+    > test-results/material-lighting.inspect.json
+
+xvfb-run -a -s "-screen 0 1440x1000x24" \
     ./build/linux/3dshit render examples/reference-tour.3dshit \
     --output test-results/reference-tour.png
 ./build/linux/3dshit inspect examples/reference-tour.3dshit --json \
@@ -93,6 +115,37 @@ xvfb-run -a -s "-screen 0 1440x1000x24" \
     --output test-results/reproducible-build.png
 ./build/linux/3dshit inspect examples/reproducible-build.3dshit --json \
     > test-results/reproducible-build.inspect.json
+
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+    ./build/linux/3dshit render examples/primitive-gallery.3dshit \
+    --output test-results/primitive-gallery.png
+./build/linux/3dshit inspect examples/primitive-gallery.3dshit --json \
+    > test-results/primitive-gallery.inspect.json
+
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+    ./build/linux/3dshit render examples/component-showcase.3dshit \
+    --output test-results/component-showcase.png
+./build/linux/3dshit inspect examples/component-showcase.3dshit --json \
+    > test-results/component-showcase.inspect.json
+
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+    ./build/linux/3dshit render examples/transparency-study.3dshit \
+    --output test-results/transparency-study.png --transparent
+./build/linux/3dshit inspect examples/transparency-study.3dshit --json \
+    > test-results/transparency-study.inspect.json
+
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+    ./build/linux/3dshit render examples/stylized-recipes.3dshit \
+    --output test-results/stylized-recipes.png
+./build/linux/3dshit inspect examples/stylized-recipes.3dshit --json \
+    > test-results/stylized-recipes.inspect.json
+
+xvfb-run -a -s "-screen 0 1440x1000x24" \
+    ./build/linux/3dshit render examples/capture-turntable.3dshit \
+    --output test-results/capture-turntable.png \
+    --captures-dir test-results/capture-turntable
+./build/linux/3dshit inspect examples/capture-turntable.3dshit --json \
+    > test-results/capture-turntable.inspect.json
 
 test -s test-results/hello.png || {
     echo "error: expected non-empty test-results/hello.png" >&2
@@ -124,6 +177,14 @@ test -s test-results/complex-repeat.inspect.json || {
 }
 test -s test-results/complex-repeat.log || {
     echo "error: expected non-empty complex-repeat renderer log" >&2
+    exit 1
+}
+test -s test-results/material-lighting.png || {
+    echo "error: expected non-empty test-results/material-lighting.png" >&2
+    exit 1
+}
+test -s test-results/material-lighting.inspect.json || {
+    echo "error: expected non-empty material-lighting inspection" >&2
     exit 1
 }
 test -s test-results/reference-tour.png || {
@@ -160,6 +221,36 @@ test -s test-results/reproducible-build.inspect.json || {
     echo "error: expected non-empty reproducible-build inspection" >&2
     exit 1
 }
+for artifact in primitive-gallery component-showcase transparency-study stylized-recipes capture-turntable; do
+    test -s "test-results/$artifact.png" || {
+        echo "error: expected non-empty test-results/$artifact.png" >&2
+        exit 1
+    }
+    test -s "test-results/$artifact.inspect.json" || {
+        echo "error: expected non-empty $artifact inspection" >&2
+        exit 1
+    }
+done
+for artifact in capture-000.png capture-001.png capture-002.png manifest.json; do
+    test -s "test-results/capture-turntable/$artifact" || {
+        echo "error: expected capture-turntable/$artifact" >&2
+        exit 1
+    }
+done
+grep -F '"primitive":"torus"' test-results/primitive-gallery.inspect.json >/dev/null
+grep -F '"primitive":"rounded-box"' test-results/primitive-gallery.inspect.json >/dev/null
+grep -F '"partCount":13' test-results/primitive-gallery.inspect.json >/dev/null
+grep -F '"partCount":9' test-results/component-showcase.inspect.json >/dev/null
+grep -F '"blend":"alpha-blend"' test-results/transparency-study.inspect.json >/dev/null
+grep -F '"opacity":0.379999995' test-results/transparency-study.inspect.json >/dev/null
+grep -F '"primitive":"torus"' test-results/stylized-recipes.inspect.json >/dev/null
+grep -F '"blend":"alpha-blend"' test-results/stylized-recipes.inspect.json >/dev/null
+grep -F '"captures":[{"index":0,"parts":2' \
+    test-results/capture-turntable.inspect.json >/dev/null
+for index in 1 2; do
+    grep -F "\"index\":$index,\"parts\":2" \
+        test-results/capture-turntable.inspect.json >/dev/null
+done
 grep -F '"ok":true' test-results/fuzz-seed.inspect.json >/dev/null
 grep -F '"cameraMode":"fixed-orthographic"' \
     test-results/fuzz-seed.inspect.json >/dev/null
@@ -174,8 +265,15 @@ grep -F '"partCount":260' test-results/complex-repeat.inspect.json >/dev/null
 grep -F '"groupPath":["repeat-run"]' \
     test-results/complex-repeat.inspect.json >/dev/null
 grep -F '"diagnostics":[]' test-results/complex-repeat.inspect.json >/dev/null
-grep -F 'RENDER: primitive mesh cache ready (5 reusable meshes)' \
+grep -F 'RENDER: primitive mesh cache ready (10 reusable meshes, shared forward shader ready)' \
     test-results/complex-repeat.log >/dev/null
+grep -F 'shared forward shader ready' test-results/complex-repeat.log >/dev/null
+grep -F '"material":{"default":{"metallic":0,"roughness":0.5,"specular":0.25,"opacity":1},"perPartOverrides":[]}' \
+    test-results/material-lighting.inspect.json >/dev/null
+grep -F '"cameraMode":"fixed-orthographic"' \
+    test-results/material-lighting.inspect.json >/dev/null
+grep -F '"partCount":6' test-results/material-lighting.inspect.json >/dev/null
+grep -F '"diagnostics":[]' test-results/material-lighting.inspect.json >/dev/null
 grep -F '"ok":true' test-results/reference-tour.inspect.json >/dev/null
 grep -F '"partCount":4' test-results/reference-tour.inspect.json >/dev/null
 grep -F '"diagnostics":[]' test-results/reference-tour.inspect.json >/dev/null
@@ -193,12 +291,12 @@ upload_count=$(grep -c 'RENDER: primitive mesh upload (' \
     test-results/complex-repeat.log || true)
 unload_count=$(grep -c 'RENDER: primitive mesh unload (' \
     test-results/complex-repeat.log || true)
-test "$upload_count" -eq 5 || {
-    echo "error: expected five primitive mesh uploads, got $upload_count" >&2
+test "$upload_count" -eq 10 || {
+    echo "error: expected ten primitive mesh uploads, got $upload_count" >&2
     exit 1
 }
-test "$unload_count" -eq 5 || {
-    echo "error: expected five primitive mesh unloads, got $unload_count" >&2
+test "$unload_count" -eq 10 || {
+    echo "error: expected ten primitive mesh unloads, got $unload_count" >&2
     exit 1
 }
 

@@ -1,0 +1,49 @@
+3dshit 1
+camera-fixed-orthographic
+0.55 1 0.3 light-direction
+0.9 light-intensity
+
+: wheel
+  torus
+    12 sides
+    8 rings
+    0.34 major-radius
+    0.12 tube-radius
+    0 0 90 rotation
+    "#1f2937" color
+    "wheel" name
+    add
+;
+component wheel
+
+: axle
+  cylinder
+    8 sides
+    0.18 0.12 0.18 scale
+    "#cbd5e1" color
+    "axle" name
+    add
+;
+component axle
+
+: vehicle
+  wheel -1.35 0.35 1.05 position add
+  wheel 1.35 0.35 1.05 position add
+  wheel -1.35 0.35 -1.05 position add
+  wheel 1.35 0.35 -1.05 position add
+  axle -1.35 0.35 1.05 position add
+  axle 1.35 0.35 1.05 position add
+  axle -1.35 0.35 -1.05 position add
+  axle 1.35 0.35 -1.05 position add
+  cube
+    0 0.8 0 position
+    3.2 0.7 2.2 scale
+    "#2f6f5e" color
+    "body" name
+    add
+;
+component vehicle
+
+vehicle
+  1.0 1.0 1.0 scale
+  add

@@ -1,10 +1,95 @@
+3dshit 1
+camera-perspective
+
 begin
 
-cube
-  "hello" name
-  0 0.5 0 position
-  2 1 2 scale
-  "#d97706" color
-add
+"dark-ground" group
+  plane 0 -0.08 0 position 20 1 16 scale "#111827" color add
+  cube 0 0 4.8 position 6 0.08 7 scale "#374151" color add
+end-group
+
+"dark-house" group
+  cube 0 2.2 0 position 6 2.2 5 scale "#171923" color add
+  cube 0 4.6 0 position 5.2 1.25 4.4 scale "#26243a" color add
+  wedge -2.3 6.15 0 position 4.6 2.4 5 scale "#09090b" color add
+  wedge 2.3 6.15 0 position 4.6 2.4 5 scale 0 180 0 rotation "#111827" color add
+
+  "iron-trim" group
+    cube 0 2.2 2.55 position 6.2 0.16 0.16 scale "#4b5563" color add
+    cube 0 4.55 2.55 position 5.4 0.14 0.14 scale "#4b5563" color add
+    cube -3.05 3.35 2.56 position 0.14 3.8 0.14 scale "#6b7280" color add
+    cube 3.05 3.35 2.56 position 0.14 3.8 0.14 scale "#6b7280" color add
+  end-group
+
+  "red-windows" group
+    cube -2.2 4.55 2.58 position 1.3 1.15 0.12 scale "#7f1d1d" color add
+    cube 2.2 4.55 2.58 position 1.3 1.15 0.12 scale "#991b1b" color add
+    cube -2.2 4.55 2.72 position 0.1 1.2 0.05 scale "#fca5a5" color add
+    cube -2.2 4.55 2.72 position 1.35 0.1 0.05 scale "#fca5a5" color add
+    cube 2.2 4.55 2.72 position 0.1 1.2 0.05 scale "#fca5a5" color add
+    cube 2.2 4.55 2.72 position 1.35 0.1 0.05 scale "#fca5a5" color add
+  end-group
+
+  "heavy-door" group
+    cube 0 1.45 2.6 position 1.4 2.7 0.18 scale "#030712" color add
+    cube 0 1.45 2.78 position 1.45 0.12 0.06 scale "#6b7280" color add
+    cube -0.95 1.45 2.88 position 0.1 0.1 0.08 scale "#f59e0b" color add
+    sphere 0.65 1.45 2.9 position 0.14 0.14 0.12 scale "#fbbf24" color add
+  end-group
+end-group
+
+"left-chain" group
+  cylinder -2.8 5.75 2.68 position 0.16 0.42 0.16 scale "#9ca3af" color add
+  sphere -2.8 5.18 2.68 position 0.24 0.24 0.24 scale "#d1d5db" color add
+  cylinder -2.8 4.62 2.68 position 0.16 0.42 0.16 scale 0 0 90 rotation "#9ca3af" color add
+  sphere -2.8 4.06 2.68 position 0.24 0.24 0.24 scale "#d1d5db" color add
+  cylinder -2.8 3.5 2.68 position 0.16 0.42 0.16 scale "#9ca3af" color add
+  sphere -2.8 2.94 2.68 position 0.24 0.24 0.24 scale "#d1d5db" color add
+  cylinder -2.8 2.38 2.68 position 0.16 0.42 0.16 scale 0 0 90 rotation "#9ca3af" color add
+end-group
+
+"right-chain" group
+  cylinder 2.8 5.75 2.68 position 0.16 0.42 0.16 scale "#9ca3af" color add
+  sphere 2.8 5.18 2.68 position 0.24 0.24 0.24 scale "#d1d5db" color add
+  cylinder 2.8 4.62 2.68 position 0.16 0.42 0.16 scale 0 0 90 rotation "#9ca3af" color add
+  sphere 2.8 4.06 2.68 position 0.24 0.24 0.24 scale "#d1d5db" color add
+  cylinder 2.8 3.5 2.68 position 0.16 0.42 0.16 scale "#9ca3af" color add
+  sphere 2.8 2.94 2.68 position 0.24 0.24 0.24 scale "#d1d5db" color add
+  cylinder 2.8 2.38 2.68 position 0.16 0.42 0.16 scale 0 0 90 rotation "#9ca3af" color add
+end-group
+
+"chain-fence" group
+  cylinder -4.2 1.4 1.8 position 0.18 1.4 0.18 scale "#6b7280" color add
+  cylinder -2.9 1.4 1.8 position 0.18 1.4 0.18 scale "#6b7280" color add
+  cylinder 2.9 1.4 1.8 position 0.18 1.4 0.18 scale "#6b7280" color add
+  cylinder 4.2 1.4 1.8 position 0.18 1.4 0.18 scale "#6b7280" color add
+  sphere -4.2 2.8 1.8 position 0.35 0.35 0.35 scale "#9ca3af" color add
+  sphere 4.2 2.8 1.8 position 0.35 0.35 0.35 scale "#9ca3af" color add
+end-group
+
+"skeleton-guards" group
+  "left-skeleton" group
+    sphere -5.0 2.75 2.0 position 0.62 0.62 0.62 scale "#e5e7eb" color add
+    sphere -5.2 2.82 2.52 position 0.12 0.12 0.12 scale "#111827" color add
+    sphere -4.8 2.82 2.52 position 0.12 0.12 0.12 scale "#111827" color add
+    cube -5.0 1.9 2.0 position 0.42 0.72 0.26 scale "#d1d5db" color add
+    cylinder -5.52 2.0 2.0 position 0.12 0.58 0.12 scale 0 0 78 rotation "#e5e7eb" color add
+    cylinder -4.48 2.0 2.0 position 0.12 0.58 0.12 scale 0 0 -78 rotation "#e5e7eb" color add
+    cylinder -5.22 0.78 2.0 position 0.12 0.82 0.12 scale "#f3f4f6" color add
+    cylinder -4.78 0.78 2.0 position 0.12 0.82 0.12 scale "#f3f4f6" color add
+    sphere -5.0 0.05 2.0 position 0.36 0.12 0.36 scale "#9ca3af" color add
+  end-group
+  "right-skeleton" group
+    sphere 5.0 2.75 2.0 position 0.62 0.62 0.62 scale "#e5e7eb" color add
+    sphere 4.8 2.82 2.52 position 0.12 0.12 0.12 scale "#111827" color add
+    sphere 5.2 2.82 2.52 position 0.12 0.12 0.12 scale "#111827" color add
+    cube 5.0 1.9 2.0 position 0.42 0.72 0.26 scale "#d1d5db" color add
+    cylinder 4.48 2.0 2.0 position 0.12 0.58 0.12 scale 0 0 78 rotation "#e5e7eb" color add
+    cylinder 5.52 2.0 2.0 position 0.12 0.58 0.12 scale 0 0 -78 rotation "#e5e7eb" color add
+    cylinder 4.78 0.78 2.0 position 0.12 0.82 0.12 scale "#f3f4f6" color add
+    cylinder 5.22 0.78 2.0 position 0.12 0.82 0.12 scale "#f3f4f6" color add
+    sphere 5.0 0.05 2.0 position 0.36 0.12 0.36 scale "#9ca3af" color add
+  end-group
+end-group
 
 commit

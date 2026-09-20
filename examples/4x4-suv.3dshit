@@ -1,0 +1,98 @@
+3dshit 1
+camera-fixed-perspective
+0.6 1 0.4 light-direction
+0.9 light-intensity
+
+begin
+
+\ A compact, boxy off-road SUV: x is width, y is height, and z points
+\ toward the grille. The four cylinders are the driven wheels.
+
+"ground" group
+  plane "trail" name 0 -0.06 0 position 8 0.1 7 scale "#17202a" color add
+end-group
+
+"chassis" group
+  cube "lower-body" name 0 0.92 0 position 2.8 0.78 4.45 scale "#47735e" color add
+  cube "rocker-left" name -1.43 0.86 -0.05 position 0.16 0.28 3.55 scale "#26352e" color add
+  cube "rocker-right" name 1.43 0.86 -0.05 position 0.16 0.28 3.55 scale "#26352e" color add
+  cube "front-bumper" name 0 0.62 2.35 position 2.85 0.3 0.32 scale "#28343b" color add
+  cube "rear-bumper" name 0 0.62 -2.35 position 2.85 0.3 0.32 scale "#28343b" color add
+  cube "front-skid-plate" name 0 0.47 2.58 position 1.85 0.15 0.12 scale "#c3a66b" color add
+end-group
+
+"wheels" group
+  \ All tires use a low-poly cylinder rotated onto the x axle.
+  cylinder "front-left-tire" name -1.5 0.62 1.42 position 1.05 0.36 1.05 scale 0 0 90 rotation "#151a1c" color add
+  cylinder "front-right-tire" name 1.5 0.62 1.42 position 1.05 0.36 1.05 scale 0 0 -90 rotation "#151a1c" color add
+  cylinder "rear-left-tire" name -1.5 0.62 -1.42 position 1.05 0.36 1.05 scale 0 0 90 rotation "#151a1c" color add
+  cylinder "rear-right-tire" name 1.5 0.62 -1.42 position 1.05 0.36 1.05 scale 0 0 -90 rotation "#151a1c" color add
+
+  cylinder "front-left-hub" name -1.68 0.62 1.42 position 0.5 0.1 0.5 scale 0 0 90 rotation "#c4cbd0" color add
+  cylinder "front-right-hub" name 1.68 0.62 1.42 position 0.5 0.1 0.5 scale 0 0 -90 rotation "#c4cbd0" color add
+  cylinder "rear-left-hub" name -1.68 0.62 -1.42 position 0.5 0.1 0.5 scale 0 0 90 rotation "#c4cbd0" color add
+  cylinder "rear-right-hub" name 1.68 0.62 -1.42 position 0.5 0.1 0.5 scale 0 0 -90 rotation "#c4cbd0" color add
+
+  sphere "front-left-cap" name -1.76 0.62 1.42 position 0.18 0.18 0.18 scale "#6f7d82" color add
+  sphere "front-right-cap" name 1.76 0.62 1.42 position 0.18 0.18 0.18 scale "#6f7d82" color add
+  sphere "rear-left-cap" name -1.76 0.62 -1.42 position 0.18 0.18 0.18 scale "#6f7d82" color add
+  sphere "rear-right-cap" name 1.76 0.62 -1.42 position 0.18 0.18 0.18 scale "#6f7d82" color add
+
+  cube "front-left-arch" name -1.38 1.08 1.42 position 0.14 0.16 1.1 scale "#31493d" color add
+  cube "front-right-arch" name 1.38 1.08 1.42 position 0.14 0.16 1.1 scale "#31493d" color add
+  cube "rear-left-arch" name -1.38 1.08 -1.42 position 0.14 0.16 1.1 scale "#31493d" color add
+  cube "rear-right-arch" name 1.38 1.08 -1.42 position 0.14 0.16 1.1 scale "#31493d" color add
+end-group
+
+"body" group
+  \ Hood, shoulders, and roof keep the silhouette deliberately angular.
+  cube "hood" name 0 1.38 1.55 position 2.55 0.24 1.25 scale "#5d9275" color add
+  cube "hood-ridge-left" name -0.72 1.54 1.55 position 0.13 0.08 1.0 scale "#86b28f" color add
+  cube "hood-ridge-right" name 0.72 1.54 1.55 position 0.13 0.08 1.0 scale "#86b28f" color add
+  cube "cabin" name 0 1.83 -0.28 position 2.45 1.0 2.45 scale "#548468" color add
+  wedge "front-roof-slope" name 0 2.28 0.93 position 2.38 0.32 0.5 scale 0 90 0 rotation "#548468" color add
+  cube "roof" name 0 2.35 -0.35 position 2.48 0.2 2.1 scale "#314c40" color add
+  wedge "rear-roof-slope" name 0 2.2 -1.6 position 2.38 0.28 0.45 scale 0 -90 0 rotation "#456b58" color add
+end-group
+
+"glass" group
+  cube "windshield-left" name -0.57 1.96 0.94 position 1.03 0.56 0.08 scale -12 0 0 rotation "#203c46cc" color add
+  cube "windshield-right" name 0.57 1.96 0.94 position 1.03 0.56 0.08 scale -12 0 0 rotation "#203c46cc" color add
+  cube "left-front-window" name -1.24 1.96 0.34 position 0.07 0.54 0.82 scale 0 0 8 rotation "#203c46cc" color add
+  cube "right-front-window" name 1.24 1.96 0.34 position 0.07 0.54 0.82 scale 0 0 -8 rotation "#203c46cc" color add
+  cube "left-rear-window" name -1.24 1.96 -0.7 position 0.07 0.54 0.78 scale 0 0 8 rotation "#203c46cc" color add
+  cube "right-rear-window" name 1.24 1.96 -0.7 position 0.07 0.54 0.78 scale 0 0 -8 rotation "#203c46cc" color add
+  cube "left-window-divider" name -1.3 1.96 -0.2 position 0.08 0.62 0.08 scale 0 0 8 rotation "#314c40" color add
+  cube "right-window-divider" name 1.3 1.96 -0.2 position 0.08 0.62 0.08 scale 0 0 -8 rotation "#314c40" color add
+end-group
+
+"front-details" group
+  cube "grille" name 0 0.94 2.68 position 1.35 0.42 0.08 scale "#101619" color add
+  cube "grille-bar-left" name -0.4 0.94 2.74 position 0.08 0.3 0.04 scale "#7f9a91" color add
+  cube "grille-bar-center" name 0 0.94 2.74 position 0.08 0.3 0.04 scale "#7f9a91" color add
+  cube "grille-bar-right" name 0.4 0.94 2.74 position 0.08 0.3 0.04 scale "#7f9a91" color add
+  cube "left-headlamp" name -0.92 1.25 2.69 position 0.48 0.3 0.07 scale "#f5d77b" color add
+  cube "right-headlamp" name 0.92 1.25 2.69 position 0.48 0.3 0.07 scale "#f5d77b" color add
+  sphere "left-fog-lamp" name -1.02 0.68 2.7 position 0.16 0.16 0.12 scale "#f0a64b" color add
+  sphere "right-fog-lamp" name 1.02 0.68 2.7 position 0.16 0.16 0.12 scale "#f0a64b" color add
+end-group
+
+"utility" group
+  cube "left-mirror" name -1.38 1.72 0.65 position 0.18 0.18 0.34 scale "#182426" color add
+  cube "right-mirror" name 1.38 1.72 0.65 position 0.18 0.18 0.34 scale "#182426" color add
+  cylinder "left-roof-rail" name -0.82 2.58 -0.25 position 0.07 1.85 0.07 scale 90 0 0 rotation "#11191b" color add
+  cylinder "right-roof-rail" name 0.82 2.58 -0.25 position 0.07 1.85 0.07 scale 90 0 0 rotation "#11191b" color add
+  cylinder "front-roof-crossbar" name 0 2.58 0.62 position 0.07 0.07 0.92 scale 0 0 90 rotation "#11191b" color add
+  cylinder "rear-roof-crossbar" name 0 2.58 -1.12 position 0.07 0.07 0.92 scale 0 0 90 rotation "#11191b" color add
+  cube "rear-spare-mount" name 0 1.25 -2.42 position 0.34 0.52 0.12 scale "#27363a" color add
+  cylinder "rear-spare" name 0 1.25 -2.57 position 0.82 0.24 0.82 scale 90 0 0 rotation "#1b2428" color add
+  cylinder "rear-spare-hub" name 0 1.25 -2.72 position 0.38 0.1 0.38 scale 90 0 0 rotation "#b3bdba" color add
+end-group
+
+"rear-details" group
+  cube "left-tail-lamp" name -0.92 1.2 -2.48 position 0.42 0.32 0.08 scale "#b83b3b" color add
+  cube "right-tail-lamp" name 0.92 1.2 -2.48 position 0.42 0.32 0.08 scale "#b83b3b" color add
+  cube "rear-hatch" name 0 1.35 -2.51 position 1.15 0.8 0.05 scale "#365746" color add
+end-group
+
+commit
