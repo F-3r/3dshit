@@ -1,6 +1,6 @@
 # 3dshit
 
-`3dshit` is a C++20, raylib-based low-poly live-coding environment. The build is intentionally dependency-conscious: application builds never contact the network and do not use npm, Cargo, Conan, vcpkg, Homebrew, or another package manager.
+`3dshit` is a tool for creating and exporting low-poly 2D game assets. Its live-coding workflow exists to provide a short feedback loop: edit a small text description, see the result immediately, and refine the asset quickly.
 
 ## Live workflow
 
