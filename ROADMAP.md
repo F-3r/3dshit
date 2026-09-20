@@ -131,6 +131,23 @@ commit
 - [x] Make frame capture fully deterministic in the pinned ARM64 Linux/Xvfb capture environment; document visual-only portability across other drivers.
 - [x] Add simple Lighting controls through DSL (sun position, intensity, etc)
 
+### Material and realtime-lighting follow-up
+
+- [ ] Replace the current per-part tint with a shared forward shader that uses
+  transformed mesh normals for realtime directional lighting.
+- [ ] Ship a built-in neutral 1x1 albedo and soft-plastic material defaults
+  (non-metallic, moderately rough, low specular); do not require external
+  material files for PNG output.
+- [ ] Keep live preview and PNG capture on the exact same shader, material, and
+  draw path.
+- [ ] Store material style as renderer-independent metadata with a global
+  default and reserved per-part override slots for future DSL words.
+- [ ] Add a lighting/material example, JSON inspection assertions, and a
+  versioned ARM64/Xvfb screenshot proving visible face shading and preview/PNG
+  parity.
+- [ ] Evaluate contact shadows and ambient occlusion as a separate follow-up
+  after the base shader is stable.
+
 ## 6. Define scripts and projects
 
 - [x] Use `.3dshit` as the canonical source format.
