@@ -103,6 +103,16 @@ void write_json_result(const threedshit::EvaluationResult& result,
         if (index != 0) std::cout << ',';
         write_json_string(std::cout, result.output[index]);
     }
+    std::cout << "],\"warnings\":[";
+    for (std::size_t index = 0; index < result.warnings.size(); ++index) {
+        if (index != 0) std::cout << ',';
+        write_json_string(std::cout, result.warnings[index]);
+    }
+    std::cout << "],\"dependencies\":[";
+    for (std::size_t index = 0; index < result.dependencies.size(); ++index) {
+        if (index != 0) std::cout << ',';
+        write_json_string(std::cout, result.dependencies[index].string());
+    }
     std::cout << "],\"cameraMode\":";
     if (result.camera_mode) {
         write_json_string(std::cout,
@@ -238,10 +248,9 @@ int inspect(const char* path, bool json) {
         return 1;
     }
 
-    const std::string source{std::istreambuf_iterator<char>(input),
-                             std::istreambuf_iterator<char>()};
     threedshit::ModelDocument model;
-    const threedshit::EvaluationResult result = threedshit::evaluate(source, model);
+    const threedshit::EvaluationResult result =
+        threedshit::Interpreter{}.evaluate_file(path, model);
     if (json) {
         write_json_result(result, result ? &model : nullptr);
         return result ? 0 : 1;
@@ -255,6 +264,9 @@ int inspect(const char* path, bool json) {
     }
 
     for (const std::string& line : result.output) std::cout << line << '\n';
+    for (const std::string& warning : result.warnings) {
+        std::cout << "warning: " << warning << '\n';
+    }
     std::cout << "language: " << *result.language_version << '\n'
               << "camera: " << threedshit::viewport_camera_mode_name(*result.camera_mode) << '\n'
               << "lighting: direction [" << result.lighting->direction.x << ','

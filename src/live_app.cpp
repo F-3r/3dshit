@@ -868,17 +868,10 @@ int run_capture(const LiveAppOptions& options) {
                      options.source_path.string().c_str());
         return 1;
     }
-    const std::string source{std::istreambuf_iterator<char>(input),
-                             std::istreambuf_iterator<char>()};
-    if (input.bad()) {
-        std::fprintf(stderr, "CAPTURE: source read failed: %s\n",
-                     options.source_path.string().c_str());
-        return 1;
-    }
     std::fprintf(stderr, "CAPTURE: source read\n");
 
     ModelDocument model;
-    const EvaluationResult result = evaluate(source, model);
+    const EvaluationResult result = Interpreter{}.evaluate_file(options.source_path, model);
     if (!result) {
         std::fprintf(stderr, "CAPTURE: source evaluation failed: %s\n",
                      concise_diagnostic(result).c_str());
@@ -1029,7 +1022,11 @@ int run_live_app(const LiveAppOptions& options) {
 
     FileWatcher watcher(options.source_path);
     ModelDocument model;
-    EvaluationWorker evaluator;
+    EvaluationWorker evaluator(EvaluationWorker::EvaluateFileWithCancellation{
+        [](const std::filesystem::path& path, ModelDocument& candidate,
+           const CancellationToken& cancellation) {
+            return Interpreter{}.evaluate_file(path, candidate, cancellation);
+        }});
     std::string error;
     bool valid = false;
     ViewportCameraMode camera_mode = ViewportCameraMode::OrbitPerspective;
@@ -1045,7 +1042,7 @@ int run_live_app(const LiveAppOptions& options) {
         std::string read_error;
         if (auto snapshot = watcher.poll(&read_error)) {
             last_read_error.clear();
-            const std::uint64_t generation = evaluator.submit(std::move(snapshot->contents));
+            const std::uint64_t generation = evaluator.submit_file(options.source_path);
             TraceLog(LOG_INFO, "LIVE: generation %llu queued",
                      static_cast<unsigned long long>(generation));
         } else if (!read_error.empty()) {
@@ -1072,6 +1069,9 @@ int run_live_app(const LiveAppOptions& options) {
                                                     : CAMERA_PERSPECTIVE;
                 camera_mode = next_mode;
                 lighting = next_lighting;
+                if (!completion->result.dependencies.empty()) {
+                    watcher.set_paths(completion->result.dependencies);
+                }
                 selection.clear();
                 error.clear();
                 valid = true;

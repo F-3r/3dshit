@@ -604,8 +604,9 @@ validate
         "major-radius tube-radius corner-radius bevel-segments mirror-x mirror-y "
         "mirror-z radial-add planar-add opacity opaque cutout alpha-blend "
         "camera-position camera-target camera-up camera-fov camera-zoom camera-orbit capture "
-        "frame-fit anchor-center anchor-bottom anchor-custom frame-padding "
+        "frame-fit anchor-center anchor-bottom anchor-custom frame-padding mix lighten darken "
         "a-shape z-shape"));
+    assert(result.output[0].find("constant group") != std::string::npos);
     assert(result.output[1] == "cube ( -- part ) Create a cube.");
     assert(result.output[2] == "a-shape ( user-defined )");
     assert(result.output[3] == "valid model: 1 part");
@@ -670,7 +671,38 @@ void rejects_invalid_constants_atomically() {
     check("1 constant", "'constant' expects a following word name");
     check("1 constant cube", "cannot define constant 'cube'");
     check(": size 2 ; 1 constant size", "cannot define constant 'size'");
-    check("1 constant size 2 constant size", "cannot define constant 'size'");
+    ModelDocument rebound_model;
+    const auto rebound = evaluate(
+        "1 constant size 2 constant size cube size 0 0 position add", rebound_model);
+    assert(rebound.ok());
+    assert(rebound_model.size() == 1);
+    assert(rebound_model.parts().front().transform.position.x == 2.0F);
+}
+
+void evaluates_reusable_component_with_redefined_palette() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+: flag
+  cube "top" name 0 0.44 0 position 0.95 0.22 0.12 scale "#f8fafc" color add
+  cube "center" name 0 0 0 position 0.95 0.22 0.12 scale palette color add
+  cube "bottom" name 0 -0.44 0 position 0.95 0.22 0.12 scale "#f8fafc" color add
+;
+component flag
+"#ef4444" constant palette
+flag 0 0 0 position add
+"#3b82f6" constant palette
+flag 3 0 0 position add
+"#8b5cf6" constant palette
+flag 6 0 0 position add
+)", model);
+    assert(result.ok());
+    assert(model.size() == 9);
+    const Color red{239.0F / 255.0F, 68.0F / 255.0F, 68.0F / 255.0F, 1.0F};
+    const Color blue{59.0F / 255.0F, 130.0F / 255.0F, 246.0F / 255.0F, 1.0F};
+    const Color violet{139.0F / 255.0F, 92.0F / 255.0F, 246.0F / 255.0F, 1.0F};
+    assert(model.parts()[1].color == red);
+    assert(model.parts()[4].color == blue);
+    assert(model.parts()[7].color == violet);
 }
 
 void evaluates_nested_part_groups() {
@@ -840,6 +872,90 @@ assembly 2 3 4 scale add
     assert(model.parts()[0].transform.position == (Vec3{2.0F, 0.0F, 0.0F}));
     assert(model.parts()[1].transform.position == (Vec3{-2.0F, 0.0F, 0.0F}));
     assert(model.parts()[0].transform.scale == (Vec3{2.0F, 3.0F, 4.0F}));
+}
+
+void derives_bounded_hex_colors() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+"#ff0000" "#0000ff" 0.5 mix constant purple
+"#ff0000" 0.5 lighten constant red-light
+"#ff0000" 0.5 darken constant red-dark
+"#ff0000" 2 lighten constant clamped-light
+"#ff0000" -1 darken constant clamped-dark
+cube purple color add
+cube red-light color add
+cube red-dark color add
+cube clamped-light color add
+cube clamped-dark color add
+)", model);
+    assert(result.ok());
+    assert(model.size() == 5);
+    assert(model.parts()[0].color == (Color{128.0F / 255.0F, 0.0F,
+                                            128.0F / 255.0F, 1.0F}));
+    assert(model.parts()[1].color == (Color{1.0F, 128.0F / 255.0F,
+                                            128.0F / 255.0F, 1.0F}));
+    assert(model.parts()[2].color == (Color{128.0F / 255.0F, 0.0F, 0.0F, 1.0F}));
+    assert(model.parts()[3].color == (Color{1.0F, 1.0F, 1.0F, 1.0F}));
+    assert(model.parts()[4].color == (Color{1.0F, 0.0F, 0.0F, 1.0F}));
+
+    const auto invalid = evaluate("\"not-a-color\" 0.5 lighten", model);
+    assert(!invalid);
+    assert(invalid.diagnostics.front().message ==
+           "'lighten' expects #RRGGBB or #RRGGBBAA color");
+    assert(model.size() == 5);
+}
+
+void evaluates_imports_once_and_watches_dependencies() {
+    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto root = std::filesystem::temp_directory_path() /
+                      ("3dshit-import-" + std::to_string(nonce));
+    const auto component_dir = root / "components";
+    const auto component = component_dir / "badge.3dshit";
+    const auto source = root / "palette.3dshit";
+    std::filesystem::create_directories(component_dir);
+    {
+        std::ofstream output(component);
+        output << ": badge cube \"base\" name \"#ef4444\" color add ;\n"
+                  "component badge\n";
+    }
+    {
+        std::ofstream output(source);
+        output << "import \"components/badge.3dshit\"\n"
+                  "import \"components/./badge.3dshit\"\n"
+                  ": badge sphere \"override\" name \"#3b82f6\" color add ;\n"
+                  "component badge\n"
+                  "badge add\n";
+    }
+    ModelDocument model;
+    const auto result = Interpreter{}.evaluate_file(source, model);
+    assert(result.ok());
+    assert(model.size() == 1);
+    assert(model.parts().front().primitive == Primitive::Sphere);
+    assert(result.dependencies.size() == 2);
+    assert(result.warnings.size() == 1);
+    assert(result.warnings.front().find("component 'badge'") != std::string::npos);
+
+    FileWatcher watcher(source);
+    assert(watcher.poll());
+    watcher.set_paths(result.dependencies);
+    assert(!watcher.poll());
+    {
+        std::ofstream output(component);
+        output << ": badge cone \"changed\" name \"#8b5cf6\" color add ;\n"
+                  "component badge\n";
+    }
+    const auto changed = watcher.poll();
+    assert(changed && changed->path == std::filesystem::weakly_canonical(component));
+
+    {
+        std::ofstream output(source);
+        output << "import \"components/missing.3dshit\"\n badge add\n";
+    }
+    const auto failed = Interpreter{}.evaluate_file(source, model);
+    assert(!failed);
+    assert(model.size() == 1);
+    assert(model.parts().front().primitive == Primitive::Sphere);
+    std::filesystem::remove_all(root);
 }
 
 void records_scripted_capture_checkpoints_atomically() {
@@ -1181,6 +1297,9 @@ int main() {
     rejects_unbounded_primitive_parameters_atomically();
     evaluates_per_part_transparency();
     evaluates_flattened_components_atomically();
+    evaluates_reusable_component_with_redefined_palette();
+    derives_bounded_hex_colors();
+    evaluates_imports_once_and_watches_dependencies();
     records_scripted_capture_checkpoints_atomically();
     reports_parse_and_stack_errors();
     enforces_limits_and_validation();

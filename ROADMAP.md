@@ -181,3 +181,15 @@ commit
 - [x] Add macOS and Linux release packaging.
 - [x] Document licenses, vendored code, and reproducible build steps.
 - [x] Publish the language reference and command-line contract.
+
+## 9. Share components and derive colors
+
+The next language extension should provide reusable source inclusion and
+bounded color derivation helpers.
+
+- [x] Add project-relative, include-once `import` with shared evaluation state, dependency watching, atomic reload behavior, and deterministic component-override warnings; see [Import system](docs/import-system.md).
+- [x] Add bounded hexadecimal color-string derivation words `mix`, `lighten`, and `darken`, with deterministic clamping and invalid-color diagnostics; see [Palette recoloring guide](docs/palette-recoloring.md).
+
+## 10. Usage guides and examples
+
+- [x] Add a palette-style recoloring guide showing ordinary constants, imported components, and `mix`/`lighten`/`darken` variants for red, blue, and violet assets; see [Palette recoloring guide](docs/palette-recoloring.md) and [palette-recoloring.3dshit](examples/palette-recoloring.3dshit).

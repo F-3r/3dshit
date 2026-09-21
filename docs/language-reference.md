@@ -41,9 +41,9 @@ cannot be used as a definition or constant name or elsewhere in a program.
 
 Definitions use `: name ... ;`. They are local to one evaluation, may refer to
 definitions declared later, cannot be nested, and cannot replace built-ins.
-Constants use `value constant name`; values may be numbers or strings and are
-immutable for that evaluation. Constant names cannot replace built-ins,
-definitions, or earlier constants.
+Constants use `value constant name`; values may be numbers or strings. Repeating
+the binding updates an existing constant during the same evaluation. Constants
+cannot replace built-ins or definitions.
 `component name` marks an existing definition as instantiable. A component
 word pushes a temporary instance; its transform words apply to the instance
 and `add` expands it into ordinary parts. Components may nest and are
@@ -86,7 +86,7 @@ part to the candidate model.
 | `times ... end` | `( count -- )` | Repeat the block; `count` is a non-negative integer. |
 | `i` | `( -- index )` | Zero-based index of the innermost active `times` loop. |
 | `if ... else ... then` | `( condition -- )` | Numeric zero selects the optional `else` branch; non-zero selects the first branch. |
-| `constant` | `( value -- )` | Bind the following word name to a number or string. |
+| `constant` | `( value -- )` | Bind or update the following word name to a number or string. |
 | `group` | `( string -- )` | Begin a non-empty named group. |
 | `end-group` | `( -- )` | End the innermost group. |
 
@@ -112,6 +112,29 @@ wheel 2 0 0 position add
 The expanded parts retain deterministic definition-local names and group paths;
 component transforms compose with local transforms. Expansion is bounded by the
 existing instruction, call-depth, and part limits.
+
+### Imports and derived colors
+
+`import "path/file.3dshit"` includes a project-relative source file at that
+position. Paths are canonicalized and include-once within one evaluation, so
+cycles terminate and alternate spellings cannot duplicate definitions. Imported
+source shares the root evaluation's definitions, constants, stack, model
+transaction, diagnostics, and limits. The live watcher tracks the root and all
+successfully resolved imports. A later definition may replace an earlier
+definition only for a component name; the replacement is reported as a stable
+warning. Missing, escaping, or invalid imports fail atomically.
+
+| Word | Stack effect | Description |
+| --- | --- | --- |
+| `mix` | `( color color amount -- color )` | Mix two `#RRGGBB`/`#RRGGBBAA` strings; amount is clamped to 0..1. |
+| `lighten` | `( color amount -- color )` | Blend RGB toward white with a clamped amount. |
+| `darken` | `( color amount -- color )` | Blend RGB toward black with a clamped amount. |
+
+Derivation amounts must be finite. RGB bytes are rounded deterministically;
+invalid hexadecimal strings produce diagnostics. Six-digit results stay six
+digits, while any eight-digit input preserves alpha in the result. See the
+[`palette-recoloring.3dshit`](../examples/palette-recoloring.3dshit) fixture and
+[`palette-recoloring.md`](palette-recoloring.md) guide.
 
 ### Introspection and viewport metadata
 
@@ -169,14 +192,17 @@ lighting, material defaults, and model count. With `--json`, it prints one JSON
 object on stdout:
 
 ```json
-{"schemaVersion":1,"ok":true,"languageVersion":1,"output":[],
+{"schemaVersion":1,"ok":true,"languageVersion":1,"output":[],"warnings":[],
+ "dependencies":[],
  "cameraMode":"orbit-perspective","lighting":{"direction":[0,1,0],"intensity":1},
  "material":{"default":{"metallic":0,"roughness":0.5,"specular":0.25},
              "perPartOverrides":[]},
  "model":{"partCount":0,"parts":[]},"diagnostics":[]}
 ```
 
-`schemaVersion` is currently `1`. `model`, `cameraMode`, and `lighting` are
+`schemaVersion` is currently `1`. `warnings` contains deterministic component
+override messages and does not make an evaluation fail. `dependencies` lists
+the canonical root/import paths for file evaluations. `model`, `cameraMode`, and `lighting` are
 null after an evaluation failure; `material` is null with them. The material
 object contains the renderer-independent global default and a list of reserved
 per-part override slots. `languageVersion` is null only when failure occurs

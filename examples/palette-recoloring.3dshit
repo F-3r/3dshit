@@ -1,0 +1,28 @@
+3dshit 1
+camera-fixed-orthographic
+0.55 1 0.4 light-direction
+0.9 light-intensity
+frame-fit
+anchor-center
+1.25 frame-padding
+
+import "components/palette-assets.3dshit"
+
+plane
+  0 -0.95 0 position
+  6.5 0.08 3.4 scale
+  "#111827" color
+  "flag-ground" name
+  add
+
+\ One imported flag component, reused three times. The palette is rebound
+\ between instances, so the component geometry stays shared while its center
+\ stripe changes color.
+"#ef4444" constant palette
+flag -3.3 0.65 0 position add
+
+"#3b82f6" constant palette
+flag 0 0.65 0 position add
+
+"#8b5cf6" constant palette
+flag 3.3 0.65 0 position add

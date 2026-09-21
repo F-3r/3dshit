@@ -45,7 +45,8 @@ the complete evaluated model, and structured diagnostics:
 ```
 
 The top-level object has `schemaVersion`, `languageVersion`, `ok`, `output`,
-`cameraMode`, `lighting`, `material`, `model`, and `diagnostics` fields. `model`,
+`warnings`, `dependencies`, `cameraMode`, `lighting`, `material`, `model`, and
+`diagnostics` fields. `model`,
 `cameraMode`, `lighting`, and `material` are `null` after a failed atomic evaluation.
 `languageVersion` is `null` only when tokenization or language selection fails;
 once a compatible version is selected, later evaluation failures retain it.
@@ -86,6 +87,14 @@ commit
 
 Rotation is expressed in degrees. Colors may be `"#RRGGBB"`, `"#RRGGBBAA"`, or numeric RGB channels in the range 0 through 1.
 
+Source files can include project-relative component libraries with
+`import "components/library.3dshit"`. Imports are include-once, share the same
+evaluation state, and are watched alongside the root file during `live`; failed
+dependency reloads preserve the last valid model. Hex colors can be derived
+with `mix`, `lighten`, and `darken`, whose finite amounts clamp to `[0,1]`.
+See [`docs/palette-recoloring.md`](docs/palette-recoloring.md) and
+[`examples/palette-recoloring.3dshit`](examples/palette-recoloring.3dshit).
+
 ## Language reference
 
 The formal, versioned language and command-line contract is maintained in
@@ -104,6 +113,8 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `scale` | `( part x y z -- part )` | Set scale along each local axis. |
 | `pivot` | `( part x y z -- part )` | Set the local point around which rotation and scale occur. |
 | `color` | `( part string -- part )` or `( part r g b -- part )` | Set flat color from hexadecimal text or normalized channels. |
+| `mix` | `( color color amount -- color )` | Mix hexadecimal colors with amount clamped to `[0,1]`. |
+| `lighten`, `darken` | `( color amount -- color )` | Derive bounded lighter/darker hexadecimal colors. |
 | `dup` | `( value -- value value )` | Duplicate the top value; copied unfinished parts can be modified independently. |
 | `+` | `( a b -- sum )` | Add two numbers. |
 | `-` | `( a b -- difference )` | Subtract `b` from `a`. |
@@ -117,7 +128,7 @@ Stack effects use `--` to separate inputs from outputs. A `part` is an unfinishe
 | `words` | `( -- )` | Emit the built-in words in registry order, followed by user-defined words in lexical order. |
 | `describe` | `( string -- )` | Emit the stack effect and description of a built-in, or identify a user-defined word. |
 | `validate` | `( -- )` | Validate parts added so far and emit a deterministic summary. |
-| `constant` | `( value -- )` | Bind a number or string to the following word name for this evaluation. |
+| `constant` | `( value -- )` | Bind or update a number or string for the following word name during this evaluation. |
 | `group` | `( string -- )` | Begin a named group; subsequently added parts record its nested group path. |
 | `end-group` | `( -- )` | End the innermost active group. |
 | `camera-perspective` | `( -- )` | Select the default mouse-orbit perspective viewport. |
@@ -215,14 +226,17 @@ used inside an evaluation without changing the resulting model. `describe` rejec
 unknown names, and `validate` fails the complete evaluation if the candidate model
 is invalid.
 
-Define immutable numeric or string values with conventional Forth syntax. Constants
-are scoped to one complete-file evaluation and cannot replace built-ins, user words,
-or earlier constants:
+Define numeric or string values with conventional Forth syntax. Constants are scoped
+to one complete-file evaluation and cannot replace built-ins or user words. Repeat
+the binding when a reusable component should read a new value on its next invocation:
 
 ```forth
 0.6 constant spacing
 "#38bdf8" constant paint
 cube spacing 0 0 position paint color add
+
+"#f97316" constant paint
+cube spacing 1 0 position paint color add
 ```
 
 `examples/spiral-tower.3dshit` demonstrates repeated construction with `dup`: one unfinished cube remains on the stack as a template while independently transformed copies are added as successive tower levels.

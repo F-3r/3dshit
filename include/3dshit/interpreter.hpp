@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <atomic>
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -99,6 +100,10 @@ struct EvaluationResult {
     std::optional<std::size_t> language_version;
     std::vector<Diagnostic> diagnostics;
     std::vector<std::string> output;
+    std::vector<std::string> warnings;
+    // The canonical root and every successfully expanded import. This is
+    // populated by evaluate_file and is used by the live dependency watcher.
+    std::vector<std::filesystem::path> dependencies;
     // Present only after the complete source evaluates successfully.
     std::optional<ViewportCameraMode> camera_mode;
     // Present only after the complete source evaluates successfully.
@@ -140,6 +145,11 @@ public:
     [[nodiscard]] EvaluationResult evaluate(std::string_view source,
                                             ModelDocument& output,
                                             const CancellationToken& cancellation) const;
+    [[nodiscard]] EvaluationResult evaluate_file(const std::filesystem::path& path,
+                                                 ModelDocument& output) const;
+    [[nodiscard]] EvaluationResult evaluate_file(const std::filesystem::path& path,
+                                                 ModelDocument& output,
+                                                 const CancellationToken& cancellation) const;
 
     [[nodiscard]] const InterpreterLimits& limits() const noexcept;
 

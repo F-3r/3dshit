@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <condition_variable>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -32,6 +33,8 @@ public:
         std::function<EvaluationResult(std::string_view, ModelDocument&)>;
     using EvaluateWithCancellation = std::function<EvaluationResult(
         std::string_view, ModelDocument&, const CancellationToken&)>;
+    using EvaluateFileWithCancellation = std::function<EvaluationResult(
+        const std::filesystem::path&, ModelDocument&, const CancellationToken&)>;
 
     EvaluationWorker();
     explicit EvaluationWorker(Evaluate evaluate);
@@ -39,12 +42,14 @@ public:
     // that the cancellation-aware callback has its own constructor.
     explicit EvaluationWorker(std::nullptr_t evaluate);
     explicit EvaluationWorker(EvaluateWithCancellation evaluate);
+    explicit EvaluationWorker(EvaluateFileWithCancellation evaluate_file);
     ~EvaluationWorker();
 
     EvaluationWorker(const EvaluationWorker&) = delete;
     EvaluationWorker& operator=(const EvaluationWorker&) = delete;
 
     [[nodiscard]] std::uint64_t submit(std::string source);
+    [[nodiscard]] std::uint64_t submit_file(std::filesystem::path path);
     // Records a newer input generation without scheduling evaluation. This is
     // used for read failures: older pending or completed source must never be
     // applied after the watcher has observed that newer failure.
@@ -59,6 +64,7 @@ private:
     struct Request {
         std::uint64_t generation{};
         std::string source;
+        std::optional<std::filesystem::path> source_path;
         CancellationToken cancellation;
     };
 
@@ -66,6 +72,7 @@ private:
     [[nodiscard]] std::uint64_t advance_generation_locked();
 
     EvaluateWithCancellation evaluate_with_cancellation_;
+    EvaluateFileWithCancellation evaluate_file_with_cancellation_;
     mutable std::mutex mutex_;
     std::condition_variable wake_;
     std::optional<Request> pending_;

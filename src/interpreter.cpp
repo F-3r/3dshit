@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <functional>
+#include <fstream>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -25,6 +27,8 @@ struct Token {
     double number{};
     std::size_t line{};
     std::size_t column{};
+    std::size_t offset{};
+    std::size_t end_offset{};
 };
 
 enum class TokenRole { Executable, ConstantName };
@@ -94,6 +98,9 @@ enum class BuiltinWordId {
     FrameMode,
     FramePadding,
     FrameAnchor,
+    MixColor,
+    LightenColor,
+    DarkenColor,
 };
 
 struct BuiltinWord {
@@ -116,7 +123,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 71> words_{{
+    const std::array<BuiltinWord, 74> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -188,6 +195,9 @@ private:
         {"anchor-bottom", "( -- )", "Frame around the model bottom center.", BuiltinWordId::FrameAnchor},
         {"anchor-custom", "( x y z -- )", "Frame around a custom anchor point.", BuiltinWordId::FrameAnchor},
         {"frame-padding", "( value -- )", "Set frame padding in [1,4].", BuiltinWordId::FramePadding},
+        {"mix", "( color color amount -- color )", "Mix two hexadecimal colors with a clamped amount.", BuiltinWordId::MixColor},
+        {"lighten", "( color amount -- color )", "Blend a hexadecimal color toward white.", BuiltinWordId::LightenColor},
+        {"darken", "( color amount -- color )", "Blend a hexadecimal color toward black.", BuiltinWordId::DarkenColor},
     }};
 };
 
@@ -260,6 +270,7 @@ std::optional<std::vector<Token>> tokenize(std::string_view source,
 
         const std::size_t token_line = line;
         const std::size_t token_column = column;
+        const std::size_t token_start = i;
         if (source[i] == '"') {
             advance();
             std::string value;
@@ -303,7 +314,8 @@ std::optional<std::vector<Token>> tokenize(std::string_view source,
                 error = {token_line, token_column, "unterminated string"};
                 return std::nullopt;
             }
-            if (!emit({TokenKind::String, std::move(value), 0.0, token_line, token_column}))
+            if (!emit({TokenKind::String, std::move(value), 0.0, token_line, token_column,
+                       token_start, i}))
                 return std::nullopt;
             continue;
         }
@@ -333,16 +345,26 @@ std::optional<std::vector<Token>> tokenize(std::string_view source,
                 error = {token_line, token_column, "number is out of range"};
                 return std::nullopt;
             }
-            if (!emit({TokenKind::Number, std::move(text), number, token_line, token_column}))
+            if (!emit({TokenKind::Number, std::move(text), number, token_line, token_column,
+                       start, i}))
                 return std::nullopt;
-        } else if (!emit({TokenKind::Word, std::move(text), 0.0, token_line, token_column})) {
+        } else if (!emit({TokenKind::Word, std::move(text), 0.0, token_line, token_column,
+                          start, i})) {
             return std::nullopt;
         }
     }
     return tokens;
 }
 
-std::optional<Color> parse_hex_color(const std::string& text) {
+struct HexColor {
+    unsigned char r{};
+    unsigned char g{};
+    unsigned char b{};
+    unsigned char a{255};
+    bool has_alpha{false};
+};
+
+std::optional<HexColor> parse_hex_channels(const std::string& text) {
     if (text.size() != 7 && text.size() != 9) return std::nullopt;
     if (text.front() != '#') return std::nullopt;
     auto byte = [&](std::size_t offset) -> std::optional<unsigned> {
@@ -354,8 +376,147 @@ std::optional<Color> parse_hex_color(const std::string& text) {
     auto r = byte(1), g = byte(3), b = byte(5);
     auto a = text.size() == 9 ? byte(7) : std::optional<unsigned>{255};
     if (!r || !g || !b || !a) return std::nullopt;
+    return HexColor{static_cast<unsigned char>(*r), static_cast<unsigned char>(*g),
+                    static_cast<unsigned char>(*b), static_cast<unsigned char>(*a),
+                    text.size() == 9};
+}
+
+std::optional<Color> parse_hex_color(const std::string& text) {
+    const auto channels = parse_hex_channels(text);
+    if (!channels) return std::nullopt;
     constexpr float divisor = 255.0F;
-    return Color{*r / divisor, *g / divisor, *b / divisor, *a / divisor};
+    return Color{channels->r / divisor, channels->g / divisor,
+                 channels->b / divisor, channels->a / divisor};
+}
+
+std::string format_hex_color(const HexColor& color, bool with_alpha) {
+    constexpr char digits[] = "0123456789abcdef";
+    std::string result = "#";
+    const auto append = [&](unsigned char value) {
+        result.push_back(digits[value >> 4]);
+        result.push_back(digits[value & 0x0f]);
+    };
+    append(color.r);
+    append(color.g);
+    append(color.b);
+    if (with_alpha) append(color.a);
+    return result;
+}
+
+struct ExpandedSource {
+    std::string source;
+    std::vector<std::filesystem::path> dependencies;
+    std::optional<Diagnostic> error;
+};
+
+struct ImportExpander {
+    const InterpreterLimits& limits;
+    const CancellationToken& cancellation;
+    std::filesystem::path project_root;
+    std::unordered_set<std::string> loaded;
+    std::vector<std::filesystem::path> dependencies;
+    std::size_t aggregate_bytes{0};
+
+    static std::filesystem::path canonical_path(const std::filesystem::path& path) {
+        std::error_code error;
+        const auto result = std::filesystem::weakly_canonical(path, error);
+        return error ? path.lexically_normal() : result;
+    }
+
+    bool inside_project(const std::filesystem::path& path) const {
+        std::error_code error;
+        const auto relative = std::filesystem::relative(path, project_root, error);
+        if (error) return false;
+        for (const auto& component : relative) {
+            if (component == "..") return false;
+        }
+        return relative != "..";
+    }
+
+    std::optional<ExpandedSource> load(const std::filesystem::path& requested,
+                                       bool root_file,
+                                       std::size_t import_line,
+                                       std::size_t import_column) {
+        if (cancellation.is_cancelled()) {
+            return ExpandedSource{{}, dependencies, Diagnostic{import_line, import_column,
+                                                               "evaluation cancelled"}};
+        }
+        const auto path = canonical_path(requested);
+        if (!inside_project(path)) {
+            return ExpandedSource{{}, dependencies,
+                Diagnostic{import_line, import_column,
+                    "import path escapes the project tree: " + requested.string()}};
+        }
+        const std::string key = path.string();
+        if (loaded.contains(key)) return ExpandedSource{{}, dependencies, std::nullopt};
+
+        std::ifstream input(path, std::ios::binary);
+        if (!input) {
+            return ExpandedSource{{}, dependencies, Diagnostic{import_line, import_column,
+                "cannot read import '" + path.string() + "'"}};
+        }
+        const std::string source{std::istreambuf_iterator<char>(input),
+                                 std::istreambuf_iterator<char>()};
+        if (input.bad()) {
+            return ExpandedSource{{}, dependencies, Diagnostic{import_line, import_column,
+                "cannot read import '" + path.string() + "'"}};
+        }
+        if (source.size() > limits.max_source_bytes ||
+            aggregate_bytes > limits.max_source_bytes - source.size()) {
+            return ExpandedSource{{}, dependencies, Diagnostic{import_line, import_column,
+                "aggregate imported source limit exceeded"}};
+        }
+
+        loaded.insert(key);
+        dependencies.push_back(path);
+        aggregate_bytes += source.size();
+
+        Diagnostic token_error;
+        auto tokens = tokenize(source, limits, cancellation, token_error);
+        if (!tokens) {
+            token_error.message = "in '" + path.string() + "': " + token_error.message;
+            return ExpandedSource{{}, dependencies, std::move(token_error)};
+        }
+
+        std::string expanded;
+        expanded.reserve(source.size());
+        std::size_t cursor = 0;
+        for (std::size_t index = 0; index < tokens->size(); ++index) {
+            const Token& token = (*tokens)[index];
+            if (token.kind != TokenKind::Word || token.text != "import") continue;
+            if (index + 1 >= tokens->size() ||
+                (*tokens)[index + 1].kind != TokenKind::String) {
+                return ExpandedSource{{}, dependencies,
+                    Diagnostic{token.line, token.column,
+                        "'import' expects a string path"}};
+            }
+            const Token& import_path = (*tokens)[++index];
+            expanded.append(source, cursor, token.offset - cursor);
+            const std::filesystem::path requested_path{import_path.text};
+            if (requested_path.is_absolute()) {
+                return ExpandedSource{{}, dependencies,
+                    Diagnostic{token.line, token.column,
+                        "import path must be project-relative"}};
+            }
+            const auto child_path = path.parent_path() / requested_path;
+            auto child = load(child_path, false, token.line, token.column);
+            if (!child) return std::nullopt;
+            if (child->error) return std::move(*child);
+            expanded += child->source;
+            cursor = import_path.end_offset;
+        }
+        expanded.append(source, cursor, std::string::npos);
+        if (root_file && expanded.empty()) expanded = source;
+        return ExpandedSource{std::move(expanded), dependencies, std::nullopt};
+    }
+};
+
+std::optional<ExpandedSource> expand_imports(const std::filesystem::path& path,
+                                             const InterpreterLimits& limits,
+                                             const CancellationToken& cancellation) {
+    const auto root = ImportExpander::canonical_path(path);
+    ImportExpander expander{limits, cancellation, root.parent_path(), {}, {}, 0};
+    return expander.load(root, true, 1, 1);
 }
 
 } // namespace
@@ -542,8 +703,19 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     if (!result.language_version) result.language_version = current_language_version;
 
     std::unordered_map<std::string, Program> definitions;
+    std::unordered_map<std::string, std::pair<std::size_t, std::size_t>> definition_locations;
     std::unordered_set<std::string> component_names;
     std::vector<Token> program;
+    // Component markers are collected before definitions so a later imported
+    // component definition can intentionally replace an earlier one while
+    // ordinary duplicate definitions remain errors.
+    for (std::size_t i = source_begin; i + 1 < token_list->size(); ++i) {
+        if ((*token_list)[i].kind == TokenKind::Word &&
+            (*token_list)[i].text == "component" &&
+            (*token_list)[i + 1].kind == TokenKind::Word) {
+            component_names.insert((*token_list)[i + 1].text);
+        }
+    }
     for (std::size_t i = source_begin; i < token_list->size(); ++i) {
         const Token& token = (*token_list)[i];
         if (fail_if_cancelled(token)) return result;
@@ -562,7 +734,9 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 fail(name, "cannot redefine built-in word '" + name.text + "'");
                 return result;
             }
-            if (definitions.contains(name.text)) {
+            const bool replacing_component = definitions.contains(name.text) &&
+                                             component_names.contains(name.text);
+            if (definitions.contains(name.text) && !replacing_component) {
                 fail(name, "duplicate definition '" + name.text + "'");
                 return result;
             }
@@ -588,7 +762,19 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
             }
             auto prepared = prepare_program(std::move(body));
             if (!prepared) return result;
-            definitions.emplace(name.text, std::move(*prepared));
+            if (replacing_component) {
+                result.warnings.push_back("component '" + name.text +
+                    "' definition at line " + std::to_string(name.line) +
+                    ", column " + std::to_string(name.column) +
+                    " replaced the earlier definition at line " +
+                    std::to_string(definition_locations[name.text].first) +
+                    ", column " +
+                    std::to_string(definition_locations[name.text].second));
+                definitions[name.text] = std::move(*prepared);
+            } else {
+                definitions.emplace(name.text, std::move(*prepared));
+            }
+            definition_locations[name.text] = {name.line, name.column};
         } else if (token.kind == TokenKind::Word && token.text == "component") {
             if (i + 1 >= token_list->size() ||
                 (*token_list)[i + 1].kind != TokenKind::Word) {
@@ -858,6 +1044,69 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                         part->color = {rgb.x, rgb.y, rgb.z, 1.0F};
                     }
                     break;
+                case BuiltinWordId::MixColor: {
+                    if (stack.size() < 3 ||
+                        !std::holds_alternative<std::string>(stack[stack.size() - 3]) ||
+                        !std::holds_alternative<std::string>(stack[stack.size() - 2]) ||
+                        !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'mix' expects: color color amount");
+                    }
+                    const auto first = parse_hex_channels(
+                        std::get<std::string>(stack[stack.size() - 3]));
+                    const auto second = parse_hex_channels(
+                        std::get<std::string>(stack[stack.size() - 2]));
+                    const double amount = std::get<double>(stack.back());
+                    if (!first || !second) {
+                        return fail(token, "'mix' expects #RRGGBB or #RRGGBBAA colors");
+                    }
+                    if (!std::isfinite(amount)) {
+                        return fail(token, "'mix' expects a finite amount");
+                    }
+                    const float t = std::clamp(static_cast<float>(amount), 0.0F, 1.0F);
+                    const auto blend = [t](unsigned char left, unsigned char right) {
+                        return static_cast<unsigned char>(std::lround(
+                            static_cast<float>(left) * (1.0F - t) +
+                            static_cast<float>(right) * t));
+                    };
+                    const bool with_alpha = first->has_alpha || second->has_alpha;
+                    const HexColor mixed{blend(first->r, second->r),
+                                         blend(first->g, second->g),
+                                         blend(first->b, second->b),
+                                         blend(first->a, second->a), with_alpha};
+                    stack.erase(stack.end() - 3, stack.end());
+                    stack.emplace_back(format_hex_color(mixed, with_alpha));
+                    break;
+                }
+                case BuiltinWordId::LightenColor:
+                case BuiltinWordId::DarkenColor: {
+                    if (stack.size() < 2 ||
+                        !std::holds_alternative<std::string>(stack[stack.size() - 2]) ||
+                        !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'" + token.text + "' expects: color amount");
+                    }
+                    const auto color = parse_hex_channels(
+                        std::get<std::string>(stack[stack.size() - 2]));
+                    const double amount = std::get<double>(stack.back());
+                    if (!color) {
+                        return fail(token, "'" + token.text +
+                            "' expects #RRGGBB or #RRGGBBAA color");
+                    }
+                    if (!std::isfinite(amount)) {
+                        return fail(token, "'" + token.text + "' expects a finite amount");
+                    }
+                    const float t = std::clamp(static_cast<float>(amount), 0.0F, 1.0F);
+                    const auto adjust = [t, lighten = word->id == BuiltinWordId::LightenColor](
+                                             unsigned char value) {
+                        const float target = lighten ? 255.0F : 0.0F;
+                        return static_cast<unsigned char>(std::lround(
+                            static_cast<float>(value) * (1.0F - t) + target * t));
+                    };
+                    const HexColor adjusted{adjust(color->r), adjust(color->g),
+                                            adjust(color->b), color->a, color->has_alpha};
+                    stack.erase(stack.end() - 2, stack.end());
+                    stack.emplace_back(format_hex_color(adjusted, adjusted.has_alpha));
+                    break;
+                }
                 case BuiltinWordId::Add: {
                     if (stack.empty() || !is_construct(stack.back())) {
                         return fail(token, "'add' requires an unfinished part or component");
@@ -1196,15 +1445,13 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                         return fail(name,
                             "'3dshit' is reserved for the language version directive");
                     }
-                    if (builtin_words().find(name.text) || definitions.contains(name.text) ||
-                        constants.contains(name.text)) {
+                    if (builtin_words().find(name.text) || definitions.contains(name.text)) {
                         return fail(name, "cannot define constant '" + name.text + "'");
                     }
                     if (std::holds_alternative<double>(stack.back())) {
-                        constants.emplace(name.text, std::get<double>(stack.back()));
+                        constants[name.text] = std::get<double>(stack.back());
                     } else {
-                        constants.emplace(name.text,
-                                          std::move(std::get<std::string>(stack.back())));
+                        constants[name.text] = std::move(std::get<std::string>(stack.back()));
                     }
                     stack.pop_back();
                     break;
@@ -1400,7 +1647,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
 
     if (!group_path.empty()) {
         const Token& end = prepared_program->tokens.empty()
-            ? Token{TokenKind::Word, "", 0, 1, 1}
+            ? Token{TokenKind::Word, "", 0, 1, 1, 0, 0}
             : prepared_program->tokens.back();
         fail(end, "'group' is missing 'end-group'");
         return result;
@@ -1408,7 +1655,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
 
     if (!stack.empty()) {
         const Token& end = prepared_program->tokens.empty()
-            ? Token{TokenKind::Word, "", 0, 1, 1}
+            ? Token{TokenKind::Word, "", 0, 1, 1, 0, 0}
             : prepared_program->tokens.back();
         fail(end, "evaluation ended with values or an unfinished primitive on the stack");
         return result;
@@ -1416,7 +1663,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     for (const ModelDiagnostic& diagnostic : candidate.validate()) {
         if (diagnostic.global) {
             const Token& token = prepared_program->tokens.empty()
-                ? Token{TokenKind::Word, "", 0, 1, 1}
+                ? Token{TokenKind::Word, "", 0, 1, 1, 0, 0}
                 : prepared_program->tokens.back();
             result.diagnostics.push_back({token.line, token.column,
                 "invalid material defaults: " + diagnostic.message});
@@ -1434,6 +1681,30 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         result.framing = candidate_framing;
     }
     return result;
+}
+
+EvaluationResult Interpreter::evaluate_file(const std::filesystem::path& path,
+                                            ModelDocument& output) const {
+    return evaluate_file(path, output, CancellationToken{});
+}
+
+EvaluationResult Interpreter::evaluate_file(const std::filesystem::path& path,
+                                            ModelDocument& output,
+                                            const CancellationToken& cancellation) const {
+    EvaluationResult result;
+    auto expanded = expand_imports(path, limits_, cancellation);
+    if (!expanded) {
+        result.diagnostics.push_back({1, 1, "import expansion failed"});
+        return result;
+    }
+    result.dependencies = expanded->dependencies;
+    if (expanded->error) {
+        result.diagnostics.push_back(std::move(*expanded->error));
+        return result;
+    }
+    EvaluationResult evaluated = evaluate(expanded->source, output, cancellation);
+    evaluated.dependencies = std::move(result.dependencies);
+    return evaluated;
 }
 
 EvaluationResult evaluate(std::string_view source, ModelDocument& output,

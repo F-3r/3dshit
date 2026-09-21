@@ -28,6 +28,10 @@ EvaluationWorker::EvaluationWorker(EvaluateWithCancellation evaluate)
     : evaluate_with_cancellation_(std::move(evaluate)),
       thread_(&EvaluationWorker::run, this) {}
 
+EvaluationWorker::EvaluationWorker(EvaluateFileWithCancellation evaluate_file)
+    : evaluate_file_with_cancellation_(std::move(evaluate_file)),
+      thread_(&EvaluationWorker::run, this) {}
+
 EvaluationWorker::~EvaluationWorker() {
     {
         std::lock_guard lock(mutex_);
@@ -45,8 +49,21 @@ std::uint64_t EvaluationWorker::submit(std::string source) {
         std::lock_guard lock(mutex_);
         generation = advance_generation_locked();
         if (active_cancellation_) active_cancellation_->request_cancel();
-        pending_ = Request{generation, std::move(source), CancellationToken{}};
+        pending_ = Request{generation, std::move(source), std::nullopt, CancellationToken{}};
         // A result that was current just before this submission is stale now.
+        completed_.reset();
+    }
+    wake_.notify_one();
+    return generation;
+}
+
+std::uint64_t EvaluationWorker::submit_file(std::filesystem::path path) {
+    std::uint64_t generation;
+    {
+        std::lock_guard lock(mutex_);
+        generation = advance_generation_locked();
+        if (active_cancellation_) active_cancellation_->request_cancel();
+        pending_ = Request{generation, {}, std::move(path), CancellationToken{}};
         completed_.reset();
     }
     wake_.notify_one();
@@ -103,8 +120,14 @@ void EvaluationWorker::run() {
 
         CompletedEvaluation completion;
         completion.generation = request.generation;
-        completion.result = evaluate_with_cancellation_(request.source, completion.model,
-                                                        request.cancellation);
+        if (request.source_path && evaluate_file_with_cancellation_) {
+            completion.result = evaluate_file_with_cancellation_(*request.source_path,
+                                                                  completion.model,
+                                                                  request.cancellation);
+        } else {
+            completion.result = evaluate_with_cancellation_(request.source, completion.model,
+                                                            request.cancellation);
+        }
 
         std::lock_guard lock(mutex_);
         active_cancellation_.reset();

@@ -1,0 +1,10 @@
+\ Flag component. The importing file supplies the dynamic `palette` constant.
+\ Reusing the same component after rebinding `palette` changes only the center stripe.
+
+: flag
+  cylinder "flag-pole" name -1.05 0 0 position 0.08 0.66 0.08 scale "#cbd5e1" color add
+  cube "flag-white-top" name 0 0.44 0 position 0.95 0.22 0.12 scale "#f8fafc" color add
+  cube "flag-center" name 0 0 0 position 0.95 0.22 0.12 scale palette color add
+  cube "flag-white-bottom" name 0 -0.44 0 position 0.95 0.22 0.12 scale "#f8fafc" color add
+;
+component flag
