@@ -1104,14 +1104,14 @@ void complex_examples_evaluate() {
         assert(model.size() == expected_parts);
     };
 
-    check("examples/castle.3dshit", 27);
-    check("examples/arithmetic-garden.3dshit", 15);
-    check("examples/repetition-staircase.3dshit", 13);
-    check("examples/starfighter.3dshit", 23);
-    check("examples/spiral-tower.3dshit", 18);
-    check("examples/versioned-signal.3dshit", 8);
-    check("examples/live-reload-signal.3dshit", 3);
-    const ModelDocument complex_repeat = load("examples/complex-repeat.3dshit");
+    check("docs/examples/basics/castle.3dshit", 27);
+    check("docs/examples/language/arithmetic-garden.3dshit", 15);
+    check("docs/examples/language/repetition-staircase.3dshit", 13);
+    check("docs/examples/basics/starfighter.3dshit", 23);
+    check("docs/examples/basics/spiral-tower.3dshit", 18);
+    check("development/verification/versioned-signal.3dshit", 8);
+    check("docs/examples/live-reload/live-reload-signal.3dshit", 3);
+    const ModelDocument complex_repeat = load("development/verification/complex-repeat.3dshit");
     assert(complex_repeat.size() == 260);
     assert(complex_repeat.parts().front().primitive == Primitive::Plane);
     assert(complex_repeat.parts().front().name == "ground");
@@ -1147,7 +1147,7 @@ void complex_examples_evaluate() {
     }
     EvaluationResult camera_result;
     const ModelDocument camera_study =
-        load("examples/fixed-orthographic-blocks.3dshit", &camera_result);
+        load("development/verification/fixed-orthographic-blocks.3dshit", &camera_result);
     assert(camera_result.camera_mode == ViewportCameraMode::FixedOrthographic);
     assert(camera_study.size() == 13);
     const Part& camera_ground = camera_study.parts()[0];
@@ -1170,14 +1170,14 @@ void complex_examples_evaluate() {
     assert(close(right.color.r, 245.0F / 255.0F));
     EvaluationResult perspective_result;
     const ModelDocument perspective_study =
-        load("examples/fixed-perspective-blocks.3dshit", &perspective_result);
+        load("development/verification/fixed-perspective-blocks.3dshit", &perspective_result);
     assert(perspective_result.camera_mode == ViewportCameraMode::FixedPerspective);
     assert(perspective_study.size() == camera_study.size());
     assert(perspective_study.parts()[0].name == camera_ground.name);
     assert(perspective_study.parts()[0].transform == camera_ground.transform);
     assert(perspective_study.parts()[12].name == right.name);
     assert(perspective_study.parts()[12].transform == right.transform);
-    const ModelDocument parade = load("examples/conditional-parade.3dshit");
+    const ModelDocument parade = load("development/verification/conditional-parade.3dshit");
     assert(parade.size() == 9);
     const Part& ground = parade.parts()[0];
     assert(ground.primitive == Primitive::Plane);
@@ -1210,7 +1210,7 @@ void complex_examples_evaluate() {
         assert(close(figure.color.a, expected_color.a));
     }
 
-    const ModelDocument robot = load("examples/grouped-robot.3dshit");
+    const ModelDocument robot = load("development/verification/grouped-robot.3dshit");
     assert(robot.size() == 6);
     const std::vector<std::pair<std::string, std::vector<std::string>>>
         expected_robot_parts{
@@ -1226,7 +1226,7 @@ void complex_examples_evaluate() {
         assert(robot.parts()[index].group_path == expected_robot_parts[index].second);
     }
 
-    const ModelDocument constants = load("examples/constants-staircase.3dshit");
+    const ModelDocument constants = load("development/verification/constants-staircase.3dshit");
     assert(constants.size() == 14);
     const Part& base = constants.parts().front();
     assert(base.name == "base");
@@ -1255,7 +1255,7 @@ void complex_examples_evaluate() {
     assert(close(goal.color.b, 36.0F / 255.0F));
 
     EvaluationResult lighting_result;
-    const ModelDocument lighting = load("examples/lighting-study.3dshit",
+    const ModelDocument lighting = load("development/verification/lighting-study.3dshit",
                                         &lighting_result);
     assert(lighting.size() == 7);
     assert(lighting_result.lighting.has_value());

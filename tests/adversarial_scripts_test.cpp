@@ -132,7 +132,7 @@ void checks_atomic_failure_after_partial_execution() {
 }
 
 void checks_valid_renderer_fixture() {
-    const std::string source = read_file("examples/adversarial-showcase.3dshit");
+    const std::string source = read_file("development/verification/adversarial-showcase.3dshit");
     ModelDocument model;
     const EvaluationResult result = evaluate(source, model);
     assert(result.ok());

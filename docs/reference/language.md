@@ -1,7 +1,7 @@
-# 3dshit language and command-line reference
+# 3dshit language reference
 
-This document describes language version 1 and the command-line interface
-implemented by the current `3dshit` executable. A `.3dshit` file evaluates to
+This document describes language version 1 implemented by the current
+`3dshit` executable. A `.3dshit` file evaluates to
 one model document: a sequence of primitive parts. Camera and lighting words
 produce viewport metadata; they are not authored model parts.
 
@@ -133,8 +133,8 @@ warning. Missing, escaping, or invalid imports fail atomically.
 Derivation amounts must be finite. RGB bytes are rounded deterministically;
 invalid hexadecimal strings produce diagnostics. Six-digit results stay six
 digits, while any eight-digit input preserves alpha in the result. See the
-[`palette-recoloring.3dshit`](../examples/palette-recoloring.3dshit) fixture and
-[`palette-recoloring.md`](palette-recoloring.md) guide.
+[`palette-recoloring.3dshit`](../examples/recoloring/palette-recoloring.3dshit) fixture and
+[`recolor-assets.md`](../how-to/recolor-assets.md) guide.
 
 ### Introspection and viewport metadata
 
@@ -176,58 +176,6 @@ and groups are closed, and validation succeeds. Any tokenization, syntax,
 runtime, validation, read, or cancellation error leaves the previous model
 unchanged. A failed JSON inspection reports `model: null` and a non-empty
 `diagnostics` array.
-
-## Command-line contract
-
-```text
-3dshit live FILE
-3dshit inspect FILE [--json]
-3dshit render FILE --output OUTPUT.png [--captures-dir DIR] [--width PIXELS] [--height PIXELS] [--transparent]
-3dshit --once FILE --screenshot OUTPUT.png [--captures-dir DIR] [--width PIXELS] [--height PIXELS] [--transparent]
-```
-
-`live` opens the watched interactive viewport and returns the live-app status.
-`inspect` evaluates once and prints introspection output, language, camera,
-lighting, material defaults, and model count. With `--json`, it prints one JSON
-object on stdout:
-
-```json
-{"schemaVersion":1,"ok":true,"languageVersion":1,"output":[],"warnings":[],
- "dependencies":[],
- "cameraMode":"orbit-perspective","lighting":{"direction":[0,1,0],"intensity":1},
- "material":{"default":{"metallic":0,"roughness":0.5,"specular":0.25},
-             "perPartOverrides":[]},
- "model":{"partCount":0,"parts":[]},"diagnostics":[]}
-```
-
-`schemaVersion` is currently `1`. `warnings` contains deterministic component
-override messages and does not make an evaluation fail. `dependencies` lists
-the canonical root/import paths for file evaluations. `model`, `cameraMode`, and `lighting` are
-null after an evaluation failure; `material` is null with them. The material
-object contains the renderer-independent global default and a list of reserved
-per-part override slots. `languageVersion` is null only when failure occurs
-before language selection. Each diagnostic has `line`, `column`, and `message`.
-Each model part also includes a `parameters` object in JSON inspection so
-automation can verify bounded primitive geometry without depending on raylib.
-JSON is written to stdout; ordinary diagnostics and CLI errors go to stderr.
-
-`render` performs one fixed capture under the viewport renderer. `--output` is
-required and must end in `.png`. `--width` and `--height` default to the
-application defaults and must each be an integer from 16 through 4096.
-`--transparent` preserves transparent background pixels. `--once` is a
-compatibility spelling of the same capture operation, using required
-`--screenshot` instead of `--output`.
-`--captures-dir DIR` additionally writes numbered `capture-NNN.png` files and
-`manifest.json` for each successful `capture` checkpoint; the final output is
-still written to `--output`/`--screenshot`. Checkpoints are discarded when
-evaluation fails.
-
-Exit status is deterministic: `0` means the requested operation succeeded;
-`1` means file I/O, evaluation/validation, window/render initialization, or PNG
-export failed; `2` means invalid command syntax or option values (including a
-missing output path, a repeated option that the command rejects, an unknown
-option, or an out-of-range dimension). `inspect --json` still uses status 1
-when `ok` is false.
 
 ## Versioning
 

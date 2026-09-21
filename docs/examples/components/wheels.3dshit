@@ -1,0 +1,17 @@
+3dshit 1
+camera-fixed-orthographic
+
+: wheel
+  torus
+    12 sides
+    8 rings
+    0.34 major-radius
+    0.12 tube-radius
+    0 0 90 rotation
+    "#1f2937" color
+    add
+;
+component wheel
+
+wheel -1.5 0.4 0 position add
+wheel 1.5 0.4 0 position add

@@ -6,8 +6,8 @@ be able to contain an opaque frame and a partially transparent blue lens in
 the same PNG.
 
 The initial implementation is available in language version 1. It is exercised
-by `examples/transparency-study.3dshit` and the interpreter/renderer
-verification captures listed in `docs/verification/README.md`.
+by `development/verification/transparency-study.3dshit` and the interpreter/renderer
+verification captures listed in `development/verification/README.md`.
 
 ## Material defaults and overrides
 

@@ -94,7 +94,7 @@ docker run --rm \
   --mount type=bind,src="$(pwd)/test-results",dst=/workspace/test-results \
   3dshit-test:local \
   sh -lc 'xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/spiral-tower.3dshit \
+    ./build/linux/3dshit render docs/examples/basics/spiral-tower.3dshit \
     --output test-results/spiral-tower.png'
 
 test -s test-results/spiral-tower.png
@@ -137,7 +137,7 @@ docker run --rm \
   --mount type=bind,src="$(pwd)/test-results",dst=/workspace/test-results \
   3dshit-test:local \
   ./scripts/record-video.sh \
-    examples/spiral-tower.3dshit \
+    docs/examples/basics/spiral-tower.3dshit \
     test-results/spiral-tower.mp4 \
     3
 
@@ -156,10 +156,16 @@ contain a fully untracked implementation.
 - `include/3dshit/`: public C++ interfaces
 - `src/`: implementation and CLI
 - `tests/`: core tests
-- `examples/`: example `.3dshit` models
+- `docs/examples/`: user-facing `.3dshit` models used by the documentation
+- `development/verification/`: development fixtures and their verification artifacts
 - `vendor/raylib/`: pinned dependency
 - `scripts/`: container/test helpers
 - `ROADMAP.md`: intended direction; verify against code before updating it
+
+Every retained `.3dshit` example must be related to a user-facing document or
+to a development verification/design document. Remove orphaned examples during
+documentation cleanup; do not keep an example solely because it predates the
+current documentation structure.
 
 ## Development conventions
 

@@ -58,9 +58,9 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 - [x] Extend the word registry with per-evaluation user definitions.
 - [x] Document every implemented word with its stack effect.
 - [x] Add primitive words for cube, wedge, cylinder, cone, sphere, and plane.
-- [x] Add more low-poly primitive shapes, starting with torus, capsule, pipe/ring, and rounded box; verified by [examples/primitive-gallery.3dshit](examples/primitive-gallery.3dshit), [primitive-gallery.png](docs/verification/primitive-gallery.png), and `make test-core`.
+- [x] Add more low-poly primitive shapes, starting with torus, capsule, pipe/ring, and rounded box; verified by [primitive-gallery.3dshit](development/verification/primitive-gallery.3dshit), [primitive-gallery.png](development/verification/primitive-gallery.png), and `make test-core`.
 - [x] Define deterministic, bounded parameters for generated primitive geometry; verified by `make test-core` and the primitive-gallery inspection artifact.
-- [x] Add optional postfix parameters with compatibility-preserving defaults to primitive families; see [examples/primitive-gallery.3dshit](examples/primitive-gallery.3dshit), [Parameterized primitive design](docs/parameterized-primitives.md), and the primitive-gallery screenshot/inspection evidence.
+- [x] Add optional postfix parameters with compatibility-preserving defaults to primitive families; see [primitive-gallery.3dshit](development/verification/primitive-gallery.3dshit), [Parameterized primitive design](development/design/parameterized-primitives.md), and the primitive-gallery screenshot/inspection evidence.
 - [x] Add transform words for position, rotation, and scale.
 - [x] Add a pivot transform word.
 - [x] Add mirror operations across local X, Y, and Z axes; verified by the primitive-gallery screenshot and inspection artifact.
@@ -71,8 +71,8 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 - [x] Add naming.
 - [x] Add comments.
 - [x] Add reusable `: name ... ;` definitions.
-- [x] Add composable component definitions, instances, and postfix component `add` operations; see [examples/component-showcase.3dshit](examples/component-showcase.3dshit), [Component composition design](docs/component-composition.md), and [component-showcase.png](docs/verification/component-showcase.png).
-- [x] Add per-part opacity and blend modes for mixed opaque/translucent assets; see [examples/transparency-study.3dshit](examples/transparency-study.3dshit), [Per-part transparency design](docs/per-part-transparency.md), and [transparency-study.png](docs/verification/transparency-study.png).
+- [x] Add composable component definitions, instances, and postfix component `add` operations; see [component-showcase.3dshit](development/verification/component-showcase.3dshit), [Component composition design](development/design/component-composition.md), and [component-showcase.png](development/verification/component-showcase.png).
+- [x] Add per-part opacity and blend modes for mixed opaque/translucent assets; see [transparency-study.3dshit](development/verification/transparency-study.3dshit), [Per-part transparency design](development/design/per-part-transparency.md), and [transparency-study.png](development/verification/transparency-study.png).
 - [x] Add numeric arithmetic with `+`, `-`, `*`, and `/`.
 - [x] Add bounded repetition with `times`, `i`, and `end`.
 - [x] Add grouping.
@@ -137,12 +137,12 @@ commit
 - [x] Display concise parse, runtime, and validation errors as an overlay.
 - [x] Add orthographic and fixed camera modes through DSL words
 - [x] Support fixed-size frame capture for tests and agent inspection.
-- [x] Add scripted camera poses and capture checkpoints for deterministic multi-view and animation exports; see [examples/capture-turntable.3dshit](examples/capture-turntable.3dshit), [Scripted camera and capture design](docs/scripted-capture.md), [capture-turntable/manifest.json](docs/verification/capture-turntable/manifest.json), and [capture-turntable.mp4](docs/verification/capture-turntable.mp4).
-- [x] Add stable asset framing, anchors, bounds fitting, and capture-set consistency; see [examples/capture-turntable.3dshit](examples/capture-turntable.3dshit), [Asset framing and anchors](docs/asset-framing.md), and the capture-turntable PNG set.
+- [x] Add scripted camera poses and capture checkpoints for deterministic multi-view and animation exports; see [capture-turntable.3dshit](development/verification/capture-turntable.3dshit), [Scripted camera and capture design](development/design/scripted-capture.md), [capture-turntable/manifest.json](development/verification/capture-turntable/manifest.json), and [capture-turntable.mp4](development/verification/capture-turntable.mp4).
+- [x] Add stable asset framing, anchors, bounds fitting, and capture-set consistency; see [capture-turntable.3dshit](development/verification/capture-turntable.3dshit), [Asset framing and anchors](development/design/asset-framing.md), and the capture-turntable PNG set.
 - [x] Make frame capture fully deterministic in the pinned ARM64 Linux/Xvfb capture environment; document visual-only portability across other drivers.
 - [x] Add simple Lighting controls through DSL (sun position, intensity, etc)
-- [x] Document stylized material and lighting recipes for gum, glossy, rim-lit, glass, outline, and shadow styles; evaluate optional post-processing separately; see [examples/stylized-recipes.3dshit](examples/stylized-recipes.3dshit), [Stylized rendering recipes](docs/stylized-rendering-recipes.md), and [stylized-recipes.png](docs/verification/stylized-recipes.png).
-- [ ] **Not now:** Add optional precise floor-shadow layers with independent PNG export; see [Precise floor-shadow export](docs/precise-shadow-export.md).
+- [x] Document stylized material and lighting recipes for gum, glossy, rim-lit, glass, outline, and shadow styles; evaluate optional post-processing separately; see [stylized-recipes.3dshit](development/verification/stylized-recipes.3dshit), [Stylized rendering recipes](development/design/stylized-rendering-recipes.md), and [stylized-recipes.png](development/verification/stylized-recipes.png).
+- [ ] **Not now:** Add optional precise floor-shadow layers with independent PNG export; see [Precise floor-shadow export](development/design/precise-shadow-export.md).
 
 ### Material and realtime-lighting follow-up
 
@@ -158,7 +158,7 @@ commit
 - [x] Add a lighting/material example, JSON inspection assertions, and a
   versioned ARM64/Xvfb screenshot proving visible face shading and preview/PNG
   parity.
-- [x] Evaluate contact shadows and ambient occlusion as a separate follow-up; see [contact-ao-evaluation.md](docs/contact-ao-evaluation.md) and [stylized-recipes.png](docs/verification/stylized-recipes.png).
+- [x] Evaluate contact shadows and ambient occlusion as a separate follow-up; see [contact-ao-evaluation.md](development/design/contact-ao-evaluation.md) and [stylized-recipes.png](development/verification/stylized-recipes.png).
   after the base shader is stable.
 
 ## 6. Define scripts and projects
@@ -187,9 +187,9 @@ commit
 The next language extension should provide reusable source inclusion and
 bounded color derivation helpers.
 
-- [x] Add project-relative, include-once `import` with shared evaluation state, dependency watching, atomic reload behavior, and deterministic component-override warnings; see [Import system](docs/import-system.md).
-- [x] Add bounded hexadecimal color-string derivation words `mix`, `lighten`, and `darken`, with deterministic clamping and invalid-color diagnostics; see [Palette recoloring guide](docs/palette-recoloring.md).
+- [x] Add project-relative, include-once `import` with shared evaluation state, dependency watching, atomic reload behavior, and deterministic component-override warnings; see [Import system](development/design/import-system.md).
+- [x] Add bounded hexadecimal color-string derivation words `mix`, `lighten`, and `darken`, with deterministic clamping and invalid-color diagnostics; see [Recolor an imported component](docs/how-to/recolor-assets.md).
 
 ## 10. Usage guides and examples
 
-- [x] Add a palette-style recoloring guide showing ordinary constants, imported components, and `mix`/`lighten`/`darken` variants for red, blue, and violet assets; see [Palette recoloring guide](docs/palette-recoloring.md) and [palette-recoloring.3dshit](examples/palette-recoloring.3dshit).
+- [x] Add a palette-style recoloring guide showing ordinary constants, imported components, and `mix`/`lighten`/`darken` variants for red, blue, and violet assets; see [Recolor an imported component](docs/how-to/recolor-assets.md) and [palette-recoloring.3dshit](docs/examples/recoloring/palette-recoloring.3dshit).

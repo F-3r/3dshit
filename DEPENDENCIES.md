@@ -4,7 +4,7 @@
 
 For the complete license status, provenance audit, offline build boundary,
 deterministic packaging rules, and verification commands, see
-[`docs/reproducible-build.md`](docs/reproducible-build.md).
+[`development/reproducible-build.md`](development/reproducible-build.md).
 
 ## raylib
 

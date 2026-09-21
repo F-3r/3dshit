@@ -1,4 +1,4 @@
-# Palette recoloring guide
+# Recolor an imported component
 
 Palette derivation keeps an asset source readable while producing bounded,
 deterministic color variants. The example imports one flag component: each
@@ -37,7 +37,7 @@ warning. Any missing import or evaluation error leaves the last valid live model
 visible. The live watcher tracks the root and every successfully resolved
 dependency, so editing a component triggers a fresh atomic evaluation.
 
-The complete flag fixture is
-[`examples/palette-recoloring.3dshit`](../examples/palette-recoloring.3dshit),
+The complete flag example is
+[`../examples/recoloring/palette-recoloring.3dshit`](../examples/recoloring/palette-recoloring.3dshit),
 with its imported definitions in
-[`examples/components/palette-assets.3dshit`](../examples/components/palette-assets.3dshit).
+[`../examples/recoloring/components/palette-assets.3dshit`](../examples/recoloring/components/palette-assets.3dshit).

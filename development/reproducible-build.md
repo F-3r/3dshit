@@ -119,10 +119,10 @@ docker run --rm --platform linux/arm64 --network=none \
   'xvfb-run -a -s "-screen 0 1440x1000x24" ./scripts/container-test.sh'
 ```
 
-`examples/reproducible-build.3dshit` uses a fixed orthographic camera and
+`development/verification/reproducible-build.3dshit` uses a fixed orthographic camera and
 three parts. The container test renders it with this geometry and inspects JSON
 for exactly three parts and no diagnostics. Its PNG and inspection output are
-captured in `test-results/` and then checked into `docs/verification/` with
+captured in `test-results/` and then checked into `development/verification/` with
 recorded hashes.
 
 ## Source cleanliness and hashes

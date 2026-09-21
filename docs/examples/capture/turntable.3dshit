@@ -1,0 +1,23 @@
+3dshit 1
+camera-fixed-perspective
+0.55 1 0.35 light-direction
+0.9 light-intensity
+frame-fit
+anchor-center
+1.25 frame-padding
+
+cube
+  "body" name
+  0 0.9 0 position
+  2.4 1.4 1.8 scale
+  "#3b82f6" color
+  add
+capture
+
+cube
+  "body-shifted" name
+  0 0.9 0 position
+  2.4 1.4 1.8 scale
+  "#f97316" color
+  add
+capture

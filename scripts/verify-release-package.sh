@@ -76,15 +76,8 @@ while IFS= read -r member; do
 
     case "$relative" in
         bin/3dshit|README.md|DEPENDENCIES.md|MANIFEST.txt|SHA256SUMS|\
-        docs/language-reference.md|docs/licenses/raylib-LICENSE) ;;
-        examples/*.3dshit)
-            case "$relative" in
-                examples/*/*)
-                    echo "error: nested example path is not allowed: $member" >&2
-                    exit 1
-                    ;;
-                esac
-            ;;
+        docs/language.md|docs/licenses/raylib-LICENSE) ;;
+        examples/*.3dshit|examples/*/*.3dshit|examples/*/*/*.3dshit) ;;
         *)
             echo "error: unexpected package member: $member" >&2
             exit 1
@@ -114,7 +107,7 @@ for required in \
     "$root/examples/package-smoke.3dshit" \
     "$root/README.md" \
     "$root/DEPENDENCIES.md" \
-    "$root/docs/language-reference.md" \
+    "$root/docs/language.md" \
     "$root/docs/licenses/raylib-LICENSE" \
     "$root/MANIFEST.txt" \
     "$root/SHA256SUMS"; do

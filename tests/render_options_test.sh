@@ -13,28 +13,28 @@ work=$(mktemp -d)
 output="$work/output"
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
-if "$binary" render examples/hello.3dshit --output "$output.png" --width 15 \
+if "$binary" render docs/examples/basics/hello.3dshit --output "$output.png" --width 15 \
     >"$output" 2>&1; then
     echo "error: a width below the configured bound unexpectedly succeeded" >&2
     exit 1
 fi
 grep -F '3dshit: --width expects an integer in [16,4096]' "$output" >/dev/null
 
-if "$binary" render examples/hello.3dshit --output "$output.png" --height 4097 \
+if "$binary" render docs/examples/basics/hello.3dshit --output "$output.png" --height 4097 \
     >"$output" 2>&1; then
     echo "error: a height above the configured bound unexpectedly succeeded" >&2
     exit 1
 fi
 grep -F '3dshit: --height expects an integer in [16,4096]' "$output" >/dev/null
 
-if "$binary" render examples/hello.3dshit --output "$output.png" --unknown \
+if "$binary" render docs/examples/basics/hello.3dshit --output "$output.png" --unknown \
     >"$output" 2>&1; then
     echo "error: an unknown render option unexpectedly succeeded" >&2
     exit 1
 fi
 grep -F "3dshit: unknown render option '--unknown'" "$output" >/dev/null
 
-if "$binary" render examples/hello.3dshit --width 640 >"$output" 2>&1; then
+if "$binary" render docs/examples/basics/hello.3dshit --width 640 >"$output" 2>&1; then
     echo "error: render without --output unexpectedly succeeded" >&2
     exit 1
 fi
@@ -65,12 +65,12 @@ check_transparent_png() {
     }
 }
 
-capture render examples/hello.3dshit --output "$work/render.png" \
+capture render docs/examples/basics/hello.3dshit --output "$work/render.png" \
     --width 320 --height 200 --transparent
 check_transparent_png "$work/render.png"
 
 # The compatibility --once spelling accepts the same capture controls.
-capture --once examples/hello.3dshit --screenshot "$work/once.png" \
+capture --once docs/examples/basics/hello.3dshit --screenshot "$work/once.png" \
     --width 320 --height 200 --transparent
 check_transparent_png "$work/once.png"
 

@@ -23,12 +23,12 @@ Current roadmap-slice evidence:
   `capture-turntable.mp4` is the short temporal proof from the same fixture.
 
 - `constants-staircase.png`: immutable constants driving the staircase layout,
-  rotations, and palette in `examples/constants-staircase.3dshit`.
+  rotations, and palette in `development/verification/constants-staircase.3dshit`.
 - `grouped-robot.png`: nested `robot/body`, `robot/arms`, and `robot/legs`
-  groups applied to the six named parts in `examples/grouped-robot.3dshit`.
+  groups applied to the six named parts in `development/verification/grouped-robot.3dshit`.
 - `grouped-robot.inspect.json`: machine-readable grouping evidence generated from
   the current ARM64 Linux container with
-  `./build/linux/3dshit inspect examples/grouped-robot.3dshit --json`. It records
+  `./build/linux/3dshit inspect development/verification/grouped-robot.3dshit --json`. It records
   the six named parts and their nested `groupPath` values with no diagnostics.
 - `versioned-signal.png`: the eight-part explicitly versioned signal rendered at
   1280x720 under Xvfb in the hardened ARM64 Linux container.
@@ -45,25 +45,26 @@ Current roadmap-slice evidence:
 - `lighting-study.inspect.json`: the corresponding in-container CLI inspection;
   it records the normalized lighting direction, intensity, seven parts, and no
   diagnostics.
-- `material-lighting.png` and `material-lighting.inspect.json`: the explicitly
+- `material-lighting.3dshit`, `material-lighting.png`, and
+  `material-lighting.inspect.json`: the explicitly
   versioned fixed-camera material example captured under ARM64 Linux/Xvfb. The
   image proves visible per-face shading through the shared forward shader; the
   inspection records the neutral-albedo soft-plastic defaults and empty reserved
   per-part override list.
 - `adversarial-showcase.png`: the six-part fixed-orthographic showcase rendered
-  from `examples/adversarial-showcase.3dshit` under ARM64 Linux/Xvfb. It shows
+  from `development/verification/adversarial-showcase.3dshit` under ARM64 Linux/Xvfb. It shows
   the bounded conditional marker sequence, nested group path, and authored
   lighting marker.
 - `adversarial-showcase.inspect.json`: the corresponding in-container CLI
   inspection; it records normalized lighting, six parts, representative
   transforms/colors, nested group paths, and no diagnostics.
 - `fuzz-seed.png`: the twelve-part fixed-orthographic bounded-control-flow
-  fixture rendered from `examples/fuzz-seed.3dshit` under ARM64 Linux/Xvfb.
+  fixture rendered from `development/verification/fuzz-seed.3dshit` under ARM64 Linux/Xvfb.
 - `fuzz-seed.inspect.json`: the corresponding in-container CLI inspection; it
   records the fixed camera, twelve parts in the `seed-platform` group, and no
   diagnostics.
 - `complex-repeat.png`: the 260-part fixed-orthographic repeated-primitive stress
-  fixture rendered from `examples/complex-repeat.3dshit` under ARM64 Linux/Xvfb.
+  fixture rendered from `development/verification/complex-repeat.3dshit` under ARM64 Linux/Xvfb.
 - `complex-repeat.inspect.json`: the corresponding inspection; it records 256
   cubes in the `repeat-run` group plus the rotated ground and cylinder, cone,
   and sphere markers with no diagnostics.
@@ -85,7 +86,8 @@ Current roadmap-slice evidence:
   `live-reload-signal-final.3dshit`.
 - `live-reload-signal.log`: runtime evidence that generations 1 and 2 were both
   queued and committed by the same live session.
-- `deterministic-capture.png`: the five-part fixed-camera capture produced twice
+- `deterministic-capture.3dshit`, `deterministic-capture.png`: the five-part
+  fixed-camera capture produced twice
   with byte-identical results and an opaque RGBA channel.
 - `deterministic-capture.inspect.json`: semantic evidence for the fixed camera,
   default overhead lighting, five named parts, their transforms/colors, and
@@ -99,7 +101,8 @@ Current roadmap-slice evidence:
   background pixels and nonzero model pixels.
 - `png-options-transparent.inspect.json`: the corresponding in-container
   inspection of the seven-part lighting example.
-- `png-output-contract.png` and `png-output-contract.inspect.json`: the fixed
+- `png-output-contract.3dshit`, `png-output-contract.png`, and
+  `png-output-contract.inspect.json`: the fixed
   orthographic, three-part PNG output-contract fixture rendered at 640x360 and
   inspected under ARM64 Linux/Xvfb by `scripts/container-test.sh`.
 - `reproducible-build.png` and `reproducible-build.inspect.json`: the fixed
@@ -153,10 +156,10 @@ Xvfb workflow:
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-  ./build/linux/3dshit render examples/lighting-study.3dshit \
+  ./build/linux/3dshit render development/verification/lighting-study.3dshit \
   --output test-results/png-options-transparent.png \
   --width 640 --height 360 --transparent
-./build/linux/3dshit inspect examples/lighting-study.3dshit --json \
+./build/linux/3dshit inspect development/verification/lighting-study.3dshit --json \
   > test-results/png-options-transparent.inspect.json
 ```
 
@@ -187,9 +190,9 @@ The fixture was generated by `scripts/container-test.sh`, which ran:
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-  ./build/linux/3dshit render examples/reproducible-build.3dshit \
+  ./build/linux/3dshit render development/verification/reproducible-build.3dshit \
   --output test-results/reproducible-build.png
-./build/linux/3dshit inspect examples/reproducible-build.3dshit --json \
+./build/linux/3dshit inspect development/verification/reproducible-build.3dshit --json \
   > test-results/reproducible-build.inspect.json
 ```
 
@@ -205,9 +208,9 @@ with the hardened options in `AGENTS.md` and these in-container commands:
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-  ./build/linux/3dshit render examples/reference-tour.3dshit \
+  ./build/linux/3dshit render development/verification/reference-tour.3dshit \
   --output test-results/reference-tour.png
-./build/linux/3dshit inspect examples/reference-tour.3dshit --json \
+./build/linux/3dshit inspect development/verification/reference-tour.3dshit --json \
   > test-results/reference-tour.inspect.json
 ```
 
@@ -224,7 +227,7 @@ The release-package smoke artifacts were produced by the rebuilt image
 `sha256:34eeb46bf61a57b99b035c859a3cb77230ec6abdbd418ad512f0e208bd91830e`)
 with the hardened container workflow. The image built the deterministic
 `dist/3dshit-linux.tar.gz`, verified its member allowlist and SHA256SUMS, then
-extracted it and ran `bin/3dshit` under Xvfb on `examples/package-smoke.3dshit`.
+extracted it and ran `bin/3dshit` under Xvfb on `development/verification/package-smoke.3dshit`.
 The same run compared Linux package archives built with `TZ=UTC0` and
 `TZ=UTC+12` byte-for-byte.
 
@@ -242,10 +245,10 @@ with the hardened options in `AGENTS.md` and these in-container commands:
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-  ./build/linux/3dshit render examples/versioned-signal.3dshit \
-  --output docs/verification/versioned-signal.png
-./build/linux/3dshit inspect examples/versioned-signal.3dshit --json \
-  > docs/verification/versioned-signal.inspect.json
+  ./build/linux/3dshit render development/verification/versioned-signal.3dshit \
+  --output development/verification/versioned-signal.png
+./build/linux/3dshit inspect development/verification/versioned-signal.3dshit --json \
+  > development/verification/versioned-signal.inspect.json
 ```
 
 SHA-256 digests:
@@ -269,9 +272,9 @@ with the hardened options in `AGENTS.md` and these in-container commands:
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-  ./build/linux/3dshit render examples/adversarial-showcase.3dshit \
+  ./build/linux/3dshit render development/verification/adversarial-showcase.3dshit \
   --output test-results/adversarial-showcase.png
-./build/linux/3dshit inspect examples/adversarial-showcase.3dshit --json \
+./build/linux/3dshit inspect development/verification/adversarial-showcase.3dshit --json \
   > test-results/adversarial-showcase.inspect.json
 ```
 
@@ -289,9 +292,9 @@ with the hardened options in `AGENTS.md` and these in-container commands:
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-  ./build/linux/3dshit render examples/fuzz-seed.3dshit \
+  ./build/linux/3dshit render development/verification/fuzz-seed.3dshit \
   --output test-results/fuzz-seed.png
-./build/linux/3dshit inspect examples/fuzz-seed.3dshit --json \
+./build/linux/3dshit inspect development/verification/fuzz-seed.3dshit --json \
   > test-results/fuzz-seed.inspect.json
 ```
 
@@ -310,10 +313,10 @@ with the hardened options in `AGENTS.md`:
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-  ./build/linux/3dshit render examples/complex-repeat.3dshit \
+  ./build/linux/3dshit render development/verification/complex-repeat.3dshit \
   --output test-results/complex-repeat.png \
   > test-results/complex-repeat.log 2>&1
-./build/linux/3dshit inspect examples/complex-repeat.3dshit --json \
+./build/linux/3dshit inspect development/verification/complex-repeat.3dshit --json \
   > test-results/complex-repeat.inspect.json
 ```
 
@@ -330,9 +333,9 @@ d1b53c0ca21b9d15e70e3bb730d885e7b539ad1160e1b2c44808b8764d888b19  complex-repeat
 
 ```sh
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-  ./build/linux/3dshit render examples/conditional-parade.3dshit \
+  ./build/linux/3dshit render development/verification/conditional-parade.3dshit \
   --output test-results/conditional-parade.png
-./build/linux/3dshit inspect examples/conditional-parade.3dshit --json \
+./build/linux/3dshit inspect development/verification/conditional-parade.3dshit --json \
   > test-results/conditional-parade.inspect.json
 ```
 
@@ -404,12 +407,12 @@ docker run --rm \
   3dshit-test:local \
   sh -lc 'make test-headless && \
     xvfb-run -a -s "-screen 0 1440x1000x24" \
-      ./build/linux/3dshit render examples/fixed-orthographic-blocks.3dshit \
+      ./build/linux/3dshit render development/verification/fixed-orthographic-blocks.3dshit \
       --output test-results/fixed-orthographic-blocks.png && \
     xvfb-run -a -s "-screen 0 1440x1000x24" \
-      ./build/linux/3dshit render examples/fixed-perspective-blocks.3dshit \
+      ./build/linux/3dshit render development/verification/fixed-perspective-blocks.3dshit \
       --output test-results/fixed-perspective-blocks.png && \
-    ./build/linux/3dshit inspect examples/fixed-orthographic-blocks.3dshit \
+    ./build/linux/3dshit inspect development/verification/fixed-orthographic-blocks.3dshit \
       --json > test-results/fixed-orthographic-blocks.inspect.json && \
     test -s test-results/fixed-orthographic-blocks.png && \
     test -s test-results/fixed-perspective-blocks.png'

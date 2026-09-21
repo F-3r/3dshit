@@ -70,81 +70,81 @@ grep -F '"ok":true' test-results/package-smoke.inspect.json >/dev/null
 grep -F '"partCount":3' test-results/package-smoke.inspect.json >/dev/null
 grep -F '"diagnostics":[]' test-results/package-smoke.inspect.json >/dev/null
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/hello.3dshit \
+    ./build/linux/3dshit render docs/examples/basics/hello.3dshit \
     --output test-results/hello.png
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/adversarial-showcase.3dshit \
+    ./build/linux/3dshit render development/verification/adversarial-showcase.3dshit \
     --output test-results/adversarial-showcase.png
-./build/linux/3dshit inspect examples/adversarial-showcase.3dshit --json \
+./build/linux/3dshit inspect development/verification/adversarial-showcase.3dshit --json \
     > test-results/adversarial-showcase.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/fuzz-seed.3dshit \
+    ./build/linux/3dshit render development/verification/fuzz-seed.3dshit \
     --output test-results/fuzz-seed.png
-./build/linux/3dshit inspect examples/fuzz-seed.3dshit --json \
+./build/linux/3dshit inspect development/verification/fuzz-seed.3dshit --json \
     > test-results/fuzz-seed.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/complex-repeat.3dshit \
+    ./build/linux/3dshit render development/verification/complex-repeat.3dshit \
     --output test-results/complex-repeat.png > test-results/complex-repeat.log 2>&1
-./build/linux/3dshit inspect examples/complex-repeat.3dshit --json \
+./build/linux/3dshit inspect development/verification/complex-repeat.3dshit --json \
     > test-results/complex-repeat.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/material-lighting.3dshit \
+    ./build/linux/3dshit render development/verification/material-lighting.3dshit \
     --output test-results/material-lighting.png
-./build/linux/3dshit inspect examples/material-lighting.3dshit --json \
+./build/linux/3dshit inspect development/verification/material-lighting.3dshit --json \
     > test-results/material-lighting.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/reference-tour.3dshit \
+    ./build/linux/3dshit render development/verification/reference-tour.3dshit \
     --output test-results/reference-tour.png
-./build/linux/3dshit inspect examples/reference-tour.3dshit --json \
+./build/linux/3dshit inspect development/verification/reference-tour.3dshit --json \
     > test-results/reference-tour.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/png-output-contract.3dshit \
+    ./build/linux/3dshit render development/verification/png-output-contract.3dshit \
     --output test-results/png-output-contract.png \
     --width 640 --height 360
-./build/linux/3dshit inspect examples/png-output-contract.3dshit --json \
+./build/linux/3dshit inspect development/verification/png-output-contract.3dshit --json \
     > test-results/png-output-contract.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/reproducible-build.3dshit \
+    ./build/linux/3dshit render development/verification/reproducible-build.3dshit \
     --output test-results/reproducible-build.png
-./build/linux/3dshit inspect examples/reproducible-build.3dshit --json \
+./build/linux/3dshit inspect development/verification/reproducible-build.3dshit --json \
     > test-results/reproducible-build.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/primitive-gallery.3dshit \
+    ./build/linux/3dshit render development/verification/primitive-gallery.3dshit \
     --output test-results/primitive-gallery.png
-./build/linux/3dshit inspect examples/primitive-gallery.3dshit --json \
+./build/linux/3dshit inspect development/verification/primitive-gallery.3dshit --json \
     > test-results/primitive-gallery.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/component-showcase.3dshit \
+    ./build/linux/3dshit render development/verification/component-showcase.3dshit \
     --output test-results/component-showcase.png
-./build/linux/3dshit inspect examples/component-showcase.3dshit --json \
+./build/linux/3dshit inspect development/verification/component-showcase.3dshit --json \
     > test-results/component-showcase.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/transparency-study.3dshit \
+    ./build/linux/3dshit render development/verification/transparency-study.3dshit \
     --output test-results/transparency-study.png --transparent
-./build/linux/3dshit inspect examples/transparency-study.3dshit --json \
+./build/linux/3dshit inspect development/verification/transparency-study.3dshit --json \
     > test-results/transparency-study.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/stylized-recipes.3dshit \
+    ./build/linux/3dshit render development/verification/stylized-recipes.3dshit \
     --output test-results/stylized-recipes.png
-./build/linux/3dshit inspect examples/stylized-recipes.3dshit --json \
+./build/linux/3dshit inspect development/verification/stylized-recipes.3dshit --json \
     > test-results/stylized-recipes.inspect.json
 
 xvfb-run -a -s "-screen 0 1440x1000x24" \
-    ./build/linux/3dshit render examples/capture-turntable.3dshit \
+    ./build/linux/3dshit render development/verification/capture-turntable.3dshit \
     --output test-results/capture-turntable.png \
     --captures-dir test-results/capture-turntable
-./build/linux/3dshit inspect examples/capture-turntable.3dshit --json \
+./build/linux/3dshit inspect development/verification/capture-turntable.3dshit --json \
     > test-results/capture-turntable.inspect.json
 
 test -s test-results/hello.png || {

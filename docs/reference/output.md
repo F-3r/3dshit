@@ -11,6 +11,5 @@ coordinate-system conversion, and validation in independent model viewers are
 not promises of this project. Those concerns can be revisited when a concrete
 model-export format is adopted.
 
-`examples/png-output-contract.3dshit` demonstrates a fixed orthographic camera
-and a three-part model. The hardened container test renders that source to a
-non-empty 640x360 PNG and checks the expected part count through `inspect --json`.
+The output contract is exercised by the project's automated verification suite;
+user examples should use the normal `render` command shown above.

@@ -1,7 +1,7 @@
 # Stylized rendering recipes
 
 2D game assets benefit from consistent material and lighting recipes. The
-language-1 reference example `examples/stylized-recipes.3dshit` demonstrates
+language-1 reference example `development/verification/stylized-recipes.3dshit` demonstrates
 the implemented recipes built from the shared forward shader, alpha, camera,
 and world-fixed sun controls; they are not separate DSL features.
 

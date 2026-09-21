@@ -3,7 +3,7 @@
 Multi-view and animation exports need stable image placement. Every capture in
 one asset set should use the same canvas, scale, camera framing, and logical
 origin so the sprite does not wobble when the view or pose changes.
-The language-1 implementation is exercised by `examples/capture-turntable.3dshit`.
+The language-1 implementation is exercised by `development/verification/capture-turntable.3dshit`.
 
 The framing design should support:
 

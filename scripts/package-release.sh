@@ -20,8 +20,9 @@ binary=$repo_dir/build/$platform/3dshit
 [ -f "$binary" ] || { echo "error: release binary does not exist: $binary" >&2; exit 1; }
 [ -x "$binary" ] || { echo "error: release binary is not executable: $binary" >&2; exit 1; }
 
-for required in README.md DEPENDENCIES.md docs/language-reference.md \
-    vendor/raylib/LICENSE examples; do
+for required in README.md DEPENDENCIES.md docs/reference/language.md \
+    docs/examples development/verification/package-smoke.3dshit \
+    vendor/raylib/LICENSE; do
     [ -e "$repo_dir/$required" ] || {
         echo "error: required release path is missing: $repo_dir/$required" >&2
         exit 1
@@ -39,14 +40,18 @@ root=$stage/$package_name
 mkdir -p "$root/bin" "$root/examples" "$root/docs/licenses"
 cp -p "$binary" "$root/bin/3dshit"
 cp -p "$repo_dir/README.md" "$repo_dir/DEPENDENCIES.md" "$root/"
-cp -p "$repo_dir/docs/language-reference.md" "$root/docs/"
+cp -p "$repo_dir/docs/reference/language.md" "$root/docs/"
 cp -p "$repo_dir/vendor/raylib/LICENSE" "$root/docs/licenses/raylib-LICENSE"
 
-find "$repo_dir/examples" -type f -name '*.3dshit' -print |
+find "$repo_dir/docs/examples" -type f -name '*.3dshit' -print |
     LC_ALL=C sort |
     while IFS= read -r example; do
-        cp -p "$example" "$root/examples/$(basename "$example")"
+        relative=${example#"$repo_dir/docs/examples/"}
+        mkdir -p "$root/examples/$(dirname -- "$relative")"
+        cp -p "$example" "$root/examples/$relative"
     done
+cp -p "$repo_dir/development/verification/package-smoke.3dshit" \
+    "$root/examples/package-smoke.3dshit"
 
 cat > "$root/MANIFEST.txt" <<EOF
 3dshit release package

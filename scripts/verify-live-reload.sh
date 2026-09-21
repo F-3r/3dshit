@@ -19,7 +19,7 @@ display=:99
 source_file=/tmp/3dshit-live-reload.3dshit
 replacement=/tmp/3dshit-live-reload.next.3dshit
 mkdir -p "$output_dir"
-cp examples/live-reload-signal.3dshit "$source_file"
+cp docs/examples/live-reload/live-reload-signal.3dshit "$source_file"
 
 Xvfb "$display" -screen 0 1280x720x24 -nolisten tcp >/tmp/3dshit-xvfb.log 2>&1 &
 xvfb_pid=$!

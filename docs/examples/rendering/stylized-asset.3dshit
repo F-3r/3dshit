@@ -1,0 +1,23 @@
+3dshit 1
+camera-fixed-orthographic
+0.5 1 0.375 light-direction
+0.85 light-intensity
+
+plane "ground" name 0 -0.65 0 position 7 0.1 5 scale "#17202a" color add
+
+rounded-box
+  0.12 corner-radius
+  0 0.7 0 position
+  1.5 0.75 1.5 scale
+  "#f43f5e" color
+  "gum" name
+  add
+
+sphere
+  0 1.9 0 position
+  0.6 0.6 0.6 scale
+  "#70bfff" color
+  0.45 opacity
+  alpha-blend
+  "glass" name
+  add

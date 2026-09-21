@@ -40,7 +40,7 @@ grep -F 'CAPTURE: cannot read source:' "$work/missing.log" >/dev/null
 
 mkdir "$work/failure.png"
 if LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1440x1000x24' \
-    "$binary" render examples/deterministic-capture.3dshit \
+    "$binary" render development/verification/deterministic-capture.3dshit \
     --output "$work/failure.png" >"$work/failure.log" 2>&1; then
     fail "failed output unexpectedly returned success"
 fi
@@ -50,7 +50,7 @@ run_capture() {
     destination=$1
     log=$2
     LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1440x1000x24' \
-        "$binary" render examples/deterministic-capture.3dshit \
+        "$binary" render development/verification/deterministic-capture.3dshit \
         --output "$destination" >"$log" 2>&1
     grep -Ei 'llvmpipe|softpipe|software rasterizer' "$log" >/dev/null || \
         fail "capture did not report an authoritative software renderer"
@@ -80,7 +80,7 @@ od -An -v -tu1 "$work/pixels.rgba" | awk '
   END { exit !(n == 1280*720*4) }
 ' || fail "decoded PNG contains a non-opaque alpha channel"
 
-"$binary" inspect examples/deterministic-capture.3dshit --json > "$inspect"
+"$binary" inspect development/verification/deterministic-capture.3dshit --json > "$inspect"
 grep -F '"cameraMode":"fixed-perspective"' "$inspect" >/dev/null
 grep -F '"partCount":5' "$inspect" >/dev/null
 for name in ground center left right top; do grep -F "\"name\":\"$name\"" "$inspect" >/dev/null; done

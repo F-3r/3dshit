@@ -1,6 +1,6 @@
 # Top-down car sprite set
 
-These are transparent 256×256 PNG exports of `examples/topdown-car.3dshit`.
+These are transparent 256×256 PNG exports of `development/verification/topdown-car/topdown-car.3dshit`.
 The camera is orthographic with a 65° elevation. The car is authored facing
 `+z`, and the captures rotate the camera around the car in 45° steps:
 

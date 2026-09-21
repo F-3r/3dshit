@@ -3,7 +3,7 @@
 This document records the reusable higher-level model constructs implemented
 for language version 1: wheels, bumpers, doors, cabins, and complete vehicles
 can be authored as flattened components. The proof fixture is covered by the
-interpreter tests and `examples/component-showcase.3dshit`.
+interpreter tests and `development/verification/component-showcase.3dshit`.
 
 ## Goal
 

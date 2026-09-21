@@ -85,7 +85,7 @@ test-headless: linux
 	@mkdir -p test-results
 	@rm -f test-results/hello.png
 	@xvfb-run -a -s "-screen 0 1440x1000x24" \
-		$(LINUX_BINARY) render examples/hello.3dshit --output test-results/hello.png
+		$(LINUX_BINARY) render docs/examples/basics/hello.3dshit --output test-results/hello.png
 	@test -s test-results/hello.png || { echo "error: headless render did not create test-results/hello.png" >&2; exit 1; }
 
 test-deterministic-capture: linux
