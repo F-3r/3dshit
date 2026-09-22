@@ -1,9 +1,13 @@
 # 3dshit
 
-`3dshit` is a live-coding tool for creating and exporting low-poly 2D game
+`3dshit` is a live-coding tool for creating and exporting low-poly 3D game
 assets. A `.3dshit` file describes one model using a small Forth-like language.
 Edit the source, see the result in the viewport, and export a PNG when it is
-ready.
+ready. The language includes transforms, colors, opacity and per-part material
+controls, arithmetic, bounded repetition, conditionals, stack manipulation,
+and numeric logic for procedural asset construction. The shared renderer
+supports linear-light directional and sky/ground lighting, optional rim light,
+silhouette outlines, soft contact shadows, and straight-alpha PNG export.
 
 ## Start here
 
@@ -30,6 +34,7 @@ Then follow the [first-asset tutorial](docs/tutorials/first-asset.md).
 - [CLI reference](docs/reference/cli.md)
 - [Output reference](docs/reference/output.md)
 - [User examples](docs/examples/README.md)
+- [Stylized lighting, materials, and effects](docs/how-to/style-assets.md)
 
 Inspect a source file without opening the viewport:
 

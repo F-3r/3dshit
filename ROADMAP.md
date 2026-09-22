@@ -73,7 +73,9 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 - [x] Add reusable `: name ... ;` definitions.
 - [x] Add composable component definitions, instances, and postfix component `add` operations; see [component-showcase.3dshit](development/verification/component-showcase.3dshit), [Component composition design](development/design/component-composition.md), and [component-showcase.png](development/verification/component-showcase.png).
 - [x] Add per-part opacity and blend modes for mixed opaque/translucent assets; see [transparency-study.3dshit](development/verification/transparency-study.3dshit), [Per-part transparency design](development/design/per-part-transparency.md), and [transparency-study.png](development/verification/transparency-study.png).
+- [x] Add per-part material settings, including metallic, roughness, and specular response, using the renderer-independent material metadata already reserved on each part; see [stylized-rendering-recipes.md](development/design/stylized-rendering-recipes.md), [material-lighting.3dshit](development/verification/material-lighting.3dshit), and [material-lighting.png](development/verification/material-lighting.png).
 - [x] Add numeric arithmetic with `+`, `-`, `*`, and `/`.
+- [x] Add bounded Forth stack words (`drop`, `swap`, `over`, and `rot`) and numeric comparison/boolean words.
 - [x] Add bounded repetition with `times`, `i`, and `end`.
 - [x] Add grouping.
 - [x] Add immutable per-evaluation constants.
@@ -160,6 +162,37 @@ commit
   parity.
 - [x] Evaluate contact shadows and ambient occlusion as a separate follow-up; see [contact-ao-evaluation.md](development/design/contact-ao-evaluation.md) and [stylized-recipes.png](development/verification/stylized-recipes.png).
   after the base shader is stable.
+- [x] Add an explicit linear-light rendering pipeline: decode authored sRGB
+  colors before lighting and encode the final RGB output back to sRGB, with
+  deterministic live-preview and ARM64/Xvfb PNG parity; see
+  [Linear-light rendering](development/design/linear-light-rendering.md).
+- [x] Replace the hard-coded `0.18` ambient floor with a bounded,
+  deterministic sky/ground fill model so shadowed faces retain color instead
+  of falling toward black; see [Hemispherical fill lighting](development/design/hemispherical-fill-lighting.md).
+- [x] Add atomic viewport words for the fill model: `sky-color`,
+  `ground-color`, and `fill-intensity`. Bound numeric inputs, reuse the
+  language's hexadecimal color values, include the resolved settings in
+  structured inspection output, and preserve the last valid settings when
+  evaluation fails; see [Hemispherical fill lighting](development/design/hemispherical-fill-lighting.md).
+- [x] Add an optional subtle rim-light contribution that works with the fill
+  model and remains consistent between live preview and PNG capture; see
+  [Rim lighting](development/design/rim-lighting.md).
+- [x] Add bounded `rim-color`, `rim-intensity`, and `rim-power` viewport words;
+  make zero intensity the deterministic disabled state; see
+  [Rim lighting](development/design/rim-lighting.md).
+- [x] Add optional silhouette outlines and soft contact shadows as shared
+  renderer passes, preserving alpha at asset edges; see
+  [Silhouette outlines and soft contact shadows](development/design/outline-contact-shadow.md).
+- [x] Add bounded viewport words for optional post-processing: `outline-color`,
+  `outline-width`, `shadow-color`, `shadow-opacity`, and `shadow-softness`.
+  Make zero width or opacity the deterministic disabled state and expose all
+  resolved values through structured inspection; see
+  [Silhouette outlines and soft contact shadows](development/design/outline-contact-shadow.md).
+- [x] Keep asset exports transparent through all lighting and post-processing
+  work; do not introduce an export background color. Verify that transparent
+  pixels remain transparent and that translucent edges retain correct RGB and
+  alpha in the ARM64 Linux/Xvfb capture path; verified by the straight-alpha
+  render-option regression and the `outline-shadow.3dshit` transparent capture.
 
 ## 6. Define scripts and projects
 
@@ -193,3 +226,4 @@ bounded color derivation helpers.
 ## 10. Usage guides and examples
 
 - [x] Add a palette-style recoloring guide showing ordinary constants, imported components, and `mix`/`lighten`/`darken` variants for red, blue, and violet assets; see [Recolor an imported component](docs/how-to/recolor-assets.md) and [palette-recoloring.3dshit](docs/examples/recoloring/palette-recoloring.3dshit).
+- [x] Add a component-customization guide showing how reusable components expose caller-defined constants, how callers rebind those values between instances, and how imported component libraries document customization points; see [Customize a component with caller-defined constants](docs/how-to/customize-components.md), [customizable-wheel.3dshit](docs/examples/components/customizable-wheel.3dshit), and [customizable-lanterns.3dshit](docs/examples/components/customizable-lanterns.3dshit).

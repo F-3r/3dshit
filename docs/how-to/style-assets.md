@@ -1,8 +1,10 @@
-# Use stylized lighting and materials
+# Use stylized lighting, materials, and effects
 
-The renderer uses a shared soft-plastic material and a directional sun. You can
-create different looks by combining primitive colors, opacity, camera pose, and
-light direction.
+The renderer uses a shared soft-plastic material, directional sun,
+hemispherical fill, and optional stylized effects. You can create different
+looks by combining primitive colors, material response, camera pose, and
+viewport lighting. Authored colors are decoded from sRGB for lighting and the
+result is encoded back to sRGB for preview and PNG capture.
 
 For a soft, saturated surface:
 
@@ -24,6 +26,32 @@ sphere
 add
 ```
 
+For material contrast between parts, set metallic, roughness, and specular
+response independently. Each word creates a per-part override; values are
+bounded to `0..1`, and multiple settings on one part are combined:
+
+```forth
+rounded-box
+  "painted-metal" name
+  "#64748b" color
+  0.8 metallic
+  0.25 roughness
+  0.5 specular
+add
+
+sphere
+  "rubber" name
+  "#111827" color
+  0 metallic
+  0.9 roughness
+  0.1 specular
+add
+```
+
+The default soft-plastic material remains in effect for parts without a
+material override. Material settings affect realtime lighting and PNG output
+through the same renderer-independent model metadata.
+
 Set the sun direction and intensity explicitly when a capture set must remain
 visually consistent:
 
@@ -32,8 +60,82 @@ visually consistent:
 0.85 light-intensity
 ```
 
-Post-processing effects such as outlines, contact shadows, and ambient
-occlusion are not part of the current user-facing renderer contract.
+Rounded primitives use interpolated normals. The renderer applies a gradual
+diffuse ramp with a small amount of light wrapping past the geometric
+terminator, avoiding a hard band on spheres. Flat primitive faces retain crisp
+lighting because their normals are constant across each face.
 
-The complete runnable example is
-[`../examples/rendering/stylized-asset.3dshit`](../examples/rendering/stylized-asset.3dshit).
+## Add sky and ground fill
+
+The fill model blends two colors according to the surface normal. `sky-color`
+lights upward-facing surfaces, `ground-color` lights downward-facing surfaces,
+and `fill-intensity` controls the combined strength:
+
+```forth
+"#9dccff" sky-color
+"#d79a6b" ground-color
+0.38 fill-intensity
+```
+
+Fill colors are sRGB hexadecimal strings. Intensity is bounded to `0..1`.
+White sky and ground at intensity `0.18` are the compatibility defaults.
+
+The complete comparison between a smooth sphere and flat-faced box is
+[`environment-lighting.3dshit`](../examples/rendering/environment-lighting.3dshit).
+
+## Add a rim light
+
+Rim lighting creates a view-dependent edge accent:
+
+```forth
+"#c9e4ff" rim-color
+0.28 rim-intensity
+3 rim-power
+```
+
+`rim-intensity` is bounded to `0..1`, and `rim-power` to `1..16`. Lower power
+spreads the accent farther across the surface; higher power keeps it close to
+the silhouette. Intensity `0` disables the contribution exactly.
+
+## Add outlines and contact shadows
+
+Outlines and soft contact shadows are optional shared renderer passes:
+
+```forth
+"#172033" outline-color
+0.075 outline-width
+
+"#263348" shadow-color
+0.5 shadow-opacity
+0.8 shadow-softness
+```
+
+`outline-width` is bounded to `0..0.25`. It expands an inverted copy of each
+primitive mesh, so it is best kept subtle; zero disables the pass.
+
+`shadow-opacity` and `shadow-softness` are bounded to `0..1`. Contact shadows
+are stylized ground-plane discs sized from each part, not physically precise
+directional shadows. Opacity `0` disables the pass. They do not alter model
+bounds or framing.
+
+See
+[`outlined-shadowed-asset.3dshit`](../examples/rendering/outlined-shadowed-asset.3dshit)
+for the complete combination.
+
+## Export with transparency
+
+All lighting and effect passes share the live-preview and PNG-capture path.
+Transparent export adds no background:
+
+```sh
+./build/mac/3dshit render \
+  docs/examples/rendering/outlined-shadowed-asset.3dshit \
+  --output outlined-shadowed-asset.png \
+  --transparent
+```
+
+The PNG uses straight-alpha RGB, including translucent model, outline, and
+shadow edges, so compositing does not create dark fringes.
+
+The earlier material and transparency example remains available as
+[`stylized-asset.3dshit`](../examples/rendering/stylized-asset.3dshit).

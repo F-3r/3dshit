@@ -67,6 +67,10 @@ part to the candidate model.
 | `pivot` | `( part x y z -- part )` | Set the local rotation/scale pivot. |
 | `color` | `( part string -- part )` or `( part r g b -- part )` | Set `#RRGGBB`/`#RRGGBBAA` or normalized RGB (each 0..1). |
 | `dup` | `( value -- value value )` | Duplicate the top value. |
+| `drop` | `( value -- )` | Discard the top value. |
+| `swap` | `( a b -- b a )` | Exchange the top two values. |
+| `over` | `( a b -- a b a )` | Copy the second value to the top. |
+| `rot` | `( a b c -- b c a )` | Move the third value to the top. |
 | `add` | `( part -- )` | Validate and append the part to the candidate model, recording the active group path. |
 | `sides`, `rings`, `segments` | `( part integer -- part )` | Set a bounded polygon, ring, or segment count in the inclusive range 3..64. |
 | `top-radius`, `major-radius`, `tube-radius`, `corner-radius` | `( part number -- part )` | Set a bounded primitive radius in the range 0..4. |
@@ -75,6 +79,9 @@ part to the candidate model.
 | `radial-add` | `( part count degrees -- )` | Add 1..64 deterministic copies around the local Y axis, rotating by `degrees` per copy. |
 | `planar-add` | `( part x-count z-count spacing -- )` | Add a deterministic X/Z grid with counts 1..16 and positive spacing. |
 | `opacity` | `( part number -- part )` | Set per-part opacity in the inclusive range 0..1. |
+| `metallic` | `( part number -- part )` | Set per-part metallic response in the inclusive range 0..1. This creates or updates the part's material override. |
+| `roughness` | `( part number -- part )` | Set per-part roughness in the inclusive range 0..1. This creates or updates the part's material override. |
+| `specular` | `( part number -- part )` | Set per-part specular response in the inclusive range 0..1. This creates or updates the part's material override. |
 | `opaque`, `cutout`, `alpha-blend` | `( part -- part )` | Select the per-part blend mode; alpha parts render after opaque/cutout parts. |
 | `begin`, `commit` | `( -- )` | Optional markers; the value stack must be empty. |
 
@@ -83,6 +90,9 @@ part to the candidate model.
 | Word | Stack effect | Description |
 | --- | --- | --- |
 | `+`, `-`, `*`, `/` | `( a b -- result )` | Numeric arithmetic; `/` rejects zero and all non-finite results are errors. |
+| `=`, `<`, `>`, `<=`, `>=` | `( a b -- flag )` | Numeric comparisons producing `1` for true and `0` for false. |
+| `not` | `( value -- flag )` | Produce `1` for zero and `0` for non-zero. |
+| `and`, `or` | `( a b -- flag )` | Logical numeric operations; zero is false and non-zero is true. |
 | `times ... end` | `( count -- )` | Repeat the block; `count` is a non-negative integer. |
 | `i` | `( -- index )` | Zero-based index of the innermost active `times` loop. |
 | `if ... else ... then` | `( condition -- )` | Numeric zero selects the optional `else` branch; non-zero selects the first branch. |
@@ -149,6 +159,17 @@ digits, while any eight-digit input preserves alpha in the result. See the
 | `camera-fixed-orthographic` | `( -- )` | Fixed orthographic camera. |
 | `light-direction` | `( x y z -- )` | Set a non-zero sun direction; it is normalized. |
 | `light-intensity` | `( intensity -- )` | Set sun intensity in the inclusive range 0..1. |
+| `sky-color` | `( color -- )` | Set the sRGB color illuminating upward-facing surfaces. |
+| `ground-color` | `( color -- )` | Set the sRGB color illuminating downward-facing surfaces. |
+| `fill-intensity` | `( intensity -- )` | Set hemispherical fill intensity in the inclusive range 0..1. |
+| `rim-color` | `( color -- )` | Set the sRGB rim-light color. |
+| `rim-intensity` | `( intensity -- )` | Set rim intensity in the inclusive range 0..1; zero disables it. |
+| `rim-power` | `( power -- )` | Set bounded rim falloff in the inclusive range 1..16. |
+| `outline-color` | `( color -- )` | Set the sRGB silhouette-outline color. |
+| `outline-width` | `( width -- )` | Set local-space outline expansion in 0..0.25; zero disables it. |
+| `shadow-color` | `( color -- )` | Set the sRGB soft contact-shadow color. |
+| `shadow-opacity` | `( opacity -- )` | Set contact-shadow opacity in 0..1; zero disables it. |
+| `shadow-softness` | `( softness -- )` | Set deterministic contact-shadow softness in 0..1. |
 | `camera-position`, `camera-target`, `camera-up` | `( x y z -- )` | Set explicit camera vectors. |
 | `camera-fov`, `camera-zoom` | `( value -- )` | Set perspective FOV or orthographic zoom. |
 | `camera-orbit` | `( yaw pitch distance -- )` | Set an explicit orbit camera pose. |
@@ -158,8 +179,13 @@ digits, while any eight-digit input preserves alpha in the result. See the
 | `anchor-custom` | `( x y z -- )` | Select a custom framing anchor. |
 | `frame-padding` | `( value -- )` | Set bounded framing padding. |
 
-The last camera word wins. Defaults are orbit-perspective, direction `[0,1,0]`,
-and intensity `1`.
+The last camera or lighting word wins. Defaults are orbit-perspective, sun
+direction `[0,1,0]`, sun intensity `1`, white sky and ground fill, fill
+intensity `0.18`, white rim color, rim intensity `0`, and rim power `3`.
+Lighting settings are committed atomically with the model and are included in
+structured inspection output. Outline and shadow settings are likewise atomic
+viewport metadata, exposed in the inspection `effects` object. Both passes are
+disabled by default.
 
 ## Bounds and atomic evaluation
 

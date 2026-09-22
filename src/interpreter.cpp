@@ -63,10 +63,22 @@ enum class BuiltinWordId {
     Color,
     Add,
     Dup,
+    Drop,
+    Swap,
+    Over,
+    Rot,
     Plus,
     Minus,
     Multiply,
     Divide,
+    Equal,
+    Less,
+    Greater,
+    LessEqual,
+    GreaterEqual,
+    Not,
+    And,
+    Or,
     Times,
     LoopIndex,
     End,
@@ -82,6 +94,15 @@ enum class BuiltinWordId {
     CameraMode,
     LightDirection,
     LightIntensity,
+    FillColor,
+    FillIntensity,
+    RimColor,
+    RimIntensity,
+    RimPower,
+    EffectColor,
+    OutlineWidth,
+    ShadowOpacity,
+    ShadowSoftness,
     PrimitiveParameter,
     MirrorX,
     MirrorY,
@@ -89,6 +110,9 @@ enum class BuiltinWordId {
     RadialAdd,
     PlanarAdd,
     Opacity,
+    Metallic,
+    Roughness,
+    Specular,
     BlendMode,
     CameraVector,
     CameraFov,
@@ -123,7 +147,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 74> words_{{
+    const std::array<BuiltinWord, 100> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -144,10 +168,22 @@ private:
         {"color", "( part color -- part )", "Set the part color.", BuiltinWordId::Color},
         {"add", "( part -- )", "Append a part to the model.", BuiltinWordId::Add},
         {"dup", "( value -- value value )", "Duplicate the top stack value.", BuiltinWordId::Dup},
+        {"drop", "( value -- )", "Discard the top stack value.", BuiltinWordId::Drop},
+        {"swap", "( a b -- b a )", "Exchange the top two stack values.", BuiltinWordId::Swap},
+        {"over", "( a b -- a b a )", "Copy the second stack value to the top.", BuiltinWordId::Over},
+        {"rot", "( a b c -- b c a )", "Rotate the third stack value to the top.", BuiltinWordId::Rot},
         {"+", "( a b -- sum )", "Add two numbers.", BuiltinWordId::Plus},
         {"-", "( a b -- difference )", "Subtract b from a.", BuiltinWordId::Minus},
         {"*", "( a b -- product )", "Multiply two numbers.", BuiltinWordId::Multiply},
         {"/", "( a b -- quotient )", "Divide a by b.", BuiltinWordId::Divide},
+        {"=", "( a b -- flag )", "Compare two numbers for equality.", BuiltinWordId::Equal},
+        {"<", "( a b -- flag )", "Test whether a is less than b.", BuiltinWordId::Less},
+        {">", "( a b -- flag )", "Test whether a is greater than b.", BuiltinWordId::Greater},
+        {"<=", "( a b -- flag )", "Test whether a is less than or equal to b.", BuiltinWordId::LessEqual},
+        {">=", "( a b -- flag )", "Test whether a is greater than or equal to b.", BuiltinWordId::GreaterEqual},
+        {"not", "( value -- flag )", "Return 1 for zero and 0 for non-zero.", BuiltinWordId::Not},
+        {"and", "( a b -- flag )", "Return 1 when both numeric values are non-zero.", BuiltinWordId::And},
+        {"or", "( a b -- flag )", "Return 1 when either numeric value is non-zero.", BuiltinWordId::Or},
         {"times", "( count -- )", "Repeat a block count times.", BuiltinWordId::Times},
         {"i", "( -- index )", "Push the current loop index.", BuiltinWordId::LoopIndex},
         {"end", "( -- )", "End a repetition block.", BuiltinWordId::End},
@@ -166,6 +202,17 @@ private:
         {"camera-fixed-orthographic", "( -- )", "Use a fixed orthographic viewport camera.", BuiltinWordId::CameraMode},
         {"light-direction", "( x y z -- )", "Set the sun direction toward the model.", BuiltinWordId::LightDirection},
         {"light-intensity", "( intensity -- )", "Set the sun intensity from 0 to 1.", BuiltinWordId::LightIntensity},
+        {"sky-color", "( color -- )", "Set the hemispherical sky fill color.", BuiltinWordId::FillColor},
+        {"ground-color", "( color -- )", "Set the hemispherical ground fill color.", BuiltinWordId::FillColor},
+        {"fill-intensity", "( intensity -- )", "Set fill intensity from 0 to 1.", BuiltinWordId::FillIntensity},
+        {"rim-color", "( color -- )", "Set the view-dependent rim-light color.", BuiltinWordId::RimColor},
+        {"rim-intensity", "( intensity -- )", "Set rim intensity from 0 to 1.", BuiltinWordId::RimIntensity},
+        {"rim-power", "( power -- )", "Set rim falloff power from 1 to 16.", BuiltinWordId::RimPower},
+        {"outline-color", "( color -- )", "Set the silhouette outline color.", BuiltinWordId::EffectColor},
+        {"outline-width", "( width -- )", "Set outline width from 0 to 0.25.", BuiltinWordId::OutlineWidth},
+        {"shadow-color", "( color -- )", "Set the contact-shadow color.", BuiltinWordId::EffectColor},
+        {"shadow-opacity", "( opacity -- )", "Set contact-shadow opacity from 0 to 1.", BuiltinWordId::ShadowOpacity},
+        {"shadow-softness", "( softness -- )", "Set contact-shadow softness from 0 to 1.", BuiltinWordId::ShadowSoftness},
         {"sides", "( part integer -- part )", "Set a bounded polygon side count.", BuiltinWordId::PrimitiveParameter},
         {"rings", "( part integer -- part )", "Set a bounded ring count.", BuiltinWordId::PrimitiveParameter},
         {"segments", "( part integer -- part )", "Set a bounded segment count.", BuiltinWordId::PrimitiveParameter},
@@ -180,6 +227,9 @@ private:
         {"radial-add", "( part count degrees -- )", "Add bounded Y-axis radial copies.", BuiltinWordId::RadialAdd},
         {"planar-add", "( part x-count z-count spacing -- )", "Add a bounded X/Z grid of copies.", BuiltinWordId::PlanarAdd},
         {"opacity", "( part number -- part )", "Set per-part opacity from 0 to 1.", BuiltinWordId::Opacity},
+        {"metallic", "( part number -- part )", "Set per-part metallic response from 0 to 1.", BuiltinWordId::Metallic},
+        {"roughness", "( part number -- part )", "Set per-part roughness from 0 to 1.", BuiltinWordId::Roughness},
+        {"specular", "( part number -- part )", "Set per-part specular response from 0 to 1.", BuiltinWordId::Specular},
         {"opaque", "( part -- part )", "Use opaque depth-tested blending.", BuiltinWordId::BlendMode},
         {"cutout", "( part -- part )", "Use alpha cutout blending.", BuiltinWordId::BlendMode},
         {"alpha-blend", "( part -- part )", "Use sorted alpha blending.", BuiltinWordId::BlendMode},
@@ -810,6 +860,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     ModelDocument candidate;
     ViewportCameraMode candidate_camera_mode = ViewportCameraMode::OrbitPerspective;
     ViewportLighting candidate_lighting;
+    ViewportEffects candidate_effects;
     ViewportCameraState candidate_camera;
     AssetFraming candidate_framing;
     using ConstantValue = std::variant<double, std::string>;
@@ -918,6 +969,23 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         }
         value = std::get<double>(stack.back());
         stack.pop_back();
+        return true;
+    };
+
+    auto set_part_material_value = [&](const Token& token, BuiltinWordId material_word) {
+        double value = 0.0;
+        if (!pop_part_number(token, value)) return false;
+        Part* part = require_part(token);
+        if (!part) return false;
+        if (!std::isfinite(value) || value < 0.0 || value > 1.0) {
+            return fail(token, "'" + token.text + "' expects a number in [0,1]");
+        }
+        MaterialStyle style = part->material_override.value_or(candidate.material_default());
+        const float converted = static_cast<float>(value);
+        if (material_word == BuiltinWordId::Metallic) style.metallic = converted;
+        else if (material_word == BuiltinWordId::Roughness) style.roughness = converted;
+        else style.specular = converted;
+        part->material_override = style;
         return true;
     };
 
@@ -1280,6 +1348,11 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     part->opacity = static_cast<float>(value);
                     break;
                 }
+                case BuiltinWordId::Metallic:
+                case BuiltinWordId::Roughness:
+                case BuiltinWordId::Specular:
+                    if (!set_part_material_value(token, word->id)) return false;
+                    break;
                 case BuiltinWordId::BlendMode: {
                     Part* part = require_part(token);
                     if (!part) return false;
@@ -1291,6 +1364,28 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 case BuiltinWordId::Dup:
                     if (stack.empty()) return fail(token, "'dup' requires a value");
                     stack.push_back(stack.back());
+                    break;
+                case BuiltinWordId::Drop:
+                    if (stack.empty()) return fail(token, "'drop' requires a value");
+                    stack.pop_back();
+                    break;
+                case BuiltinWordId::Swap:
+                    if (stack.size() < 2) {
+                        return fail(token, "'swap' expects two values");
+                    }
+                    std::swap(stack[stack.size() - 2], stack.back());
+                    break;
+                case BuiltinWordId::Over:
+                    if (stack.size() < 2) {
+                        return fail(token, "'over' expects two values");
+                    }
+                    stack.push_back(stack[stack.size() - 2]);
+                    break;
+                case BuiltinWordId::Rot:
+                    if (stack.size() < 3) {
+                        return fail(token, "'rot' expects three values");
+                    }
+                    std::rotate(stack.end() - 3, stack.end() - 2, stack.end());
                     break;
                 case BuiltinWordId::Plus:
                 case BuiltinWordId::Minus:
@@ -1317,6 +1412,52 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     }
                     stack.pop_back();
                     stack.back() = value;
+                    break;
+                }
+                case BuiltinWordId::Equal:
+                case BuiltinWordId::Less:
+                case BuiltinWordId::Greater:
+                case BuiltinWordId::LessEqual:
+                case BuiltinWordId::GreaterEqual: {
+                    if (stack.size() < 2 ||
+                        !std::holds_alternative<double>(stack[stack.size() - 2]) ||
+                        !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'" + token.text + "' expects: number number");
+                    }
+                    const double left = std::get<double>(stack[stack.size() - 2]);
+                    const double right = std::get<double>(stack.back());
+                    bool matches = false;
+                    if (word->id == BuiltinWordId::Equal) matches = left == right;
+                    else if (word->id == BuiltinWordId::Less) matches = left < right;
+                    else if (word->id == BuiltinWordId::Greater) matches = left > right;
+                    else if (word->id == BuiltinWordId::LessEqual) matches = left <= right;
+                    else matches = left >= right;
+                    stack.pop_back();
+                    stack.back() = matches ? 1.0 : 0.0;
+                    break;
+                }
+                case BuiltinWordId::Not: {
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'not' expects: number");
+                    }
+                    const double value = std::get<double>(stack.back());
+                    stack.back() = value == 0.0 ? 1.0 : 0.0;
+                    break;
+                }
+                case BuiltinWordId::And:
+                case BuiltinWordId::Or: {
+                    if (stack.size() < 2 ||
+                        !std::holds_alternative<double>(stack[stack.size() - 2]) ||
+                        !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'" + token.text + "' expects: number number");
+                    }
+                    const double left = std::get<double>(stack[stack.size() - 2]);
+                    const double right = std::get<double>(stack.back());
+                    const bool matches = word->id == BuiltinWordId::And
+                        ? left != 0.0 && right != 0.0
+                        : left != 0.0 || right != 0.0;
+                    stack.pop_back();
+                    stack.back() = matches ? 1.0 : 0.0;
                     break;
                 }
                 case BuiltinWordId::Times: {
@@ -1531,6 +1672,109 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                         stack.pop_back();
                     }
                     break;
+                case BuiltinWordId::FillColor: {
+                    if (stack.empty() || !std::holds_alternative<std::string>(stack.back())) {
+                        return fail(token, "'" + token.text + "' expects a hexadecimal color");
+                    }
+                    const auto color = parse_hex_color(std::get<std::string>(stack.back()));
+                    if (!color) {
+                        return fail(token, "'" + token.text + "' expects #RRGGBB or #RRGGBBAA");
+                    }
+                    if (token.text == "sky-color") candidate_lighting.sky_color = *color;
+                    else candidate_lighting.ground_color = *color;
+                    stack.pop_back();
+                    break;
+                }
+                case BuiltinWordId::FillIntensity:
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'fill-intensity' expects a number in [0,1]");
+                    }
+                    if (const double intensity = std::get<double>(stack.back());
+                        intensity < 0.0 || intensity > 1.0 || !std::isfinite(intensity)) {
+                        return fail(token, "'fill-intensity' expects a number in [0,1]");
+                    } else {
+                        candidate_lighting.fill_intensity = static_cast<float>(intensity);
+                        stack.pop_back();
+                    }
+                    break;
+                case BuiltinWordId::RimColor: {
+                    if (stack.empty() || !std::holds_alternative<std::string>(stack.back())) {
+                        return fail(token, "'rim-color' expects a hexadecimal color");
+                    }
+                    const auto color = parse_hex_color(std::get<std::string>(stack.back()));
+                    if (!color) {
+                        return fail(token, "'rim-color' expects #RRGGBB or #RRGGBBAA");
+                    }
+                    candidate_lighting.rim_color = *color;
+                    stack.pop_back();
+                    break;
+                }
+                case BuiltinWordId::RimIntensity:
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'rim-intensity' expects a number in [0,1]");
+                    }
+                    if (const double intensity = std::get<double>(stack.back());
+                        intensity < 0.0 || intensity > 1.0 || !std::isfinite(intensity)) {
+                        return fail(token, "'rim-intensity' expects a number in [0,1]");
+                    } else {
+                        candidate_lighting.rim_intensity = static_cast<float>(intensity);
+                        stack.pop_back();
+                    }
+                    break;
+                case BuiltinWordId::RimPower:
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'rim-power' expects a number in [1,16]");
+                    }
+                    if (const double power = std::get<double>(stack.back());
+                        power < 1.0 || power > 16.0 || !std::isfinite(power)) {
+                        return fail(token, "'rim-power' expects a number in [1,16]");
+                    } else {
+                        candidate_lighting.rim_power = static_cast<float>(power);
+                        stack.pop_back();
+                    }
+                    break;
+                case BuiltinWordId::EffectColor: {
+                    if (stack.empty() || !std::holds_alternative<std::string>(stack.back())) {
+                        return fail(token, "'" + token.text + "' expects a hexadecimal color");
+                    }
+                    const auto color = parse_hex_color(std::get<std::string>(stack.back()));
+                    if (!color) {
+                        return fail(token, "'" + token.text + "' expects #RRGGBB or #RRGGBBAA");
+                    }
+                    if (token.text == "outline-color") candidate_effects.outline_color = *color;
+                    else candidate_effects.shadow_color = *color;
+                    stack.pop_back();
+                    break;
+                }
+                case BuiltinWordId::OutlineWidth:
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'outline-width' expects a number in [0,0.25]");
+                    }
+                    if (const double width = std::get<double>(stack.back());
+                        width < 0.0 || width > 0.25 || !std::isfinite(width)) {
+                        return fail(token, "'outline-width' expects a number in [0,0.25]");
+                    } else {
+                        candidate_effects.outline_width = static_cast<float>(width);
+                        stack.pop_back();
+                    }
+                    break;
+                case BuiltinWordId::ShadowOpacity:
+                case BuiltinWordId::ShadowSoftness: {
+                    if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'" + token.text + "' expects a number in [0,1]");
+                    }
+                    const double value = std::get<double>(stack.back());
+                    if (value < 0.0 || value > 1.0 || !std::isfinite(value)) {
+                        return fail(token, "'" + token.text + "' expects a number in [0,1]");
+                    }
+                    if (word->id == BuiltinWordId::ShadowOpacity) {
+                        candidate_effects.shadow_opacity = static_cast<float>(value);
+                    } else {
+                        candidate_effects.shadow_softness = static_cast<float>(value);
+                    }
+                    stack.pop_back();
+                    break;
+                }
                 case BuiltinWordId::CameraVector: {
                     Vec3 value;
                     if (!pop_camera_vec3(token, value)) return false;
@@ -1601,7 +1845,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     }
                     result.captures.push_back(
                         CaptureSnapshot{candidate, candidate_camera_mode,
-                                        candidate_lighting, candidate_camera,
+                                        candidate_lighting, candidate_effects, candidate_camera,
                                         candidate_framing});
                     break;
                 case BuiltinWordId::FrameMode:
@@ -1677,6 +1921,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         output.swap(candidate);
         result.camera_mode = candidate_camera_mode;
         result.lighting = candidate_lighting;
+        result.effects = candidate_effects;
         result.camera = candidate_camera;
         result.framing = candidate_framing;
     }

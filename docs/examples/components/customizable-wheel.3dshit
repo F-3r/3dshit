@@ -1,0 +1,33 @@
+3dshit 1
+camera-fixed-orthographic
+0 2 4 camera-position
+0 0.5 0 camera-target
+frame-fit
+anchor-bottom
+
+\ The component reads these caller-defined customization points.
+: wheel
+  torus
+    wheel-sides sides
+    wheel-rings rings
+    wheel-major major-radius
+    wheel-tube tube-radius
+    wheel-color color
+    0 0 90 rotation
+    add
+;
+component wheel
+
+24 constant wheel-sides
+12 constant wheel-rings
+0.5 constant wheel-major
+0.12 constant wheel-tube
+"#1f2937" constant wheel-color
+wheel -1.5 0.5 0 position add
+
+16 constant wheel-sides
+8 constant wheel-rings
+0.8 constant wheel-major
+0.18 constant wheel-tube
+"#cc3333" constant wheel-color
+wheel 1.5 0.8 0 position add

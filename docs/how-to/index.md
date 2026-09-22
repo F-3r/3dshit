@@ -8,3 +8,4 @@
 - [Keep asset framing stable](frame-assets.md)
 - [Use stylized lighting and materials](style-assets.md)
 - [Reuse a component](reuse-components.md)
+- [Customize a component with caller-defined constants](customize-components.md)

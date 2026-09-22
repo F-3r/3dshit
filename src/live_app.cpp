@@ -66,28 +66,65 @@ uniform sampler2D texture0;
 uniform vec4 colDiffuse;
 uniform vec3 lightDirection;
 uniform float lightIntensity;
+uniform vec3 skyColor;
+uniform vec3 groundColor;
+uniform float fillIntensity;
+uniform vec3 rimColor;
+uniform float rimIntensity;
+uniform float rimPower;
 uniform vec3 viewPosition;
 uniform float materialMetallic;
 uniform float materialRoughness;
 uniform float materialSpecular;
+uniform float flatColorEnabled;
 
 out vec4 finalColor;
 
+vec3 srgbToLinear(vec3 encoded) {
+    bvec3 cutoff = lessThanEqual(encoded, vec3(0.04045));
+    vec3 low = encoded / 12.92;
+    vec3 high = pow((encoded + 0.055) / 1.055, vec3(2.4));
+    return mix(high, low, cutoff);
+}
+
+vec3 linearToSrgb(vec3 linearColor) {
+    vec3 bounded = max(linearColor, vec3(0.0));
+    bvec3 cutoff = lessThanEqual(bounded, vec3(0.0031308));
+    vec3 low = bounded * 12.92;
+    vec3 high = 1.055 * pow(bounded, vec3(1.0 / 2.4)) - 0.055;
+    return mix(high, low, cutoff);
+}
+
 void main() {
-    vec4 albedo = texture(texture0, fragTexCoord) * colDiffuse;
+    vec4 encodedAlbedo = texture(texture0, fragTexCoord) * colDiffuse;
+    if (flatColorEnabled > 0.5) {
+        finalColor = encodedAlbedo;
+        return;
+    }
+    vec3 albedo = srgbToLinear(encodedAlbedo.rgb);
     vec3 normal = normalize(fragWorldNormal);
     vec3 light = normalize(lightDirection);
     vec3 view = normalize(viewPosition - fragWorldPosition);
     vec3 halfVector = normalize(light + view);
-    float diffuse = max(dot(normal, light), 0.0);
+    // Preserve a gradual lit-side ramp while allowing a small amount of light
+    // to wrap past the geometric terminator. This avoids an artificial hard
+    // band on smoothly-normaled primitives; flat faces stay crisp because
+    // their normals remain constant across each face.
+    float diffuse = smoothstep(-0.15, 1.0, dot(normal, light));
+    float skyAmount = normal.y * 0.5 + 0.5;
+    vec3 fillColor = mix(srgbToLinear(groundColor), srgbToLinear(skyColor), skyAmount);
     float roughness = clamp(materialRoughness, 0.0, 1.0);
     float shininess = mix(96.0, 4.0, roughness);
     float specular = pow(max(dot(normal, halfVector), 0.0), shininess) *
                      materialSpecular * (1.0 - clamp(materialMetallic, 0.0, 1.0));
-    vec3 specularColor = mix(vec3(1.0), albedo.rgb, clamp(materialMetallic, 0.0, 1.0));
-    vec3 lit = albedo.rgb * (0.18 + diffuse * clamp(lightIntensity, 0.0, 1.0) * 0.82) +
-               specularColor * specular * clamp(lightIntensity, 0.0, 1.0);
-    finalColor = vec4(lit, albedo.a);
+    vec3 specularColor = mix(vec3(1.0), albedo, clamp(materialMetallic, 0.0, 1.0));
+    float rim = pow(1.0 - max(dot(normal, view), 0.0), clamp(rimPower, 1.0, 16.0)) *
+                clamp(rimIntensity, 0.0, 1.0);
+    vec3 lit = albedo * (fillColor * clamp(fillIntensity, 0.0, 1.0) +
+                         diffuse * clamp(lightIntensity, 0.0, 1.0) * 0.82) +
+               specularColor * specular * clamp(lightIntensity, 0.0, 1.0) +
+               albedo * srgbToLinear(rimColor) * rim;
+    finalColor = vec4(linearToSrgb(lit), encodedAlbedo.a);
 }
 )GLSL";
 
@@ -225,14 +262,26 @@ public:
         if (material_loaded_) {
             light_direction_location_ = GetShaderLocation(material_.shader, "lightDirection");
             light_intensity_location_ = GetShaderLocation(material_.shader, "lightIntensity");
+            sky_color_location_ = GetShaderLocation(material_.shader, "skyColor");
+            ground_color_location_ = GetShaderLocation(material_.shader, "groundColor");
+            fill_intensity_location_ = GetShaderLocation(material_.shader, "fillIntensity");
+            rim_color_location_ = GetShaderLocation(material_.shader, "rimColor");
+            rim_intensity_location_ = GetShaderLocation(material_.shader, "rimIntensity");
+            rim_power_location_ = GetShaderLocation(material_.shader, "rimPower");
             view_position_location_ = GetShaderLocation(material_.shader, "viewPosition");
             metallic_location_ = GetShaderLocation(material_.shader, "materialMetallic");
             roughness_location_ = GetShaderLocation(material_.shader, "materialRoughness");
             specular_location_ = GetShaderLocation(material_.shader, "materialSpecular");
+            flat_color_location_ = GetShaderLocation(material_.shader, "flatColorEnabled");
             material_loaded_ = light_direction_location_ >= 0 &&
                                light_intensity_location_ >= 0 &&
+                               sky_color_location_ >= 0 && ground_color_location_ >= 0 &&
+                               fill_intensity_location_ >= 0 &&
+                               rim_color_location_ >= 0 && rim_intensity_location_ >= 0 &&
+                               rim_power_location_ >= 0 &&
                                view_position_location_ >= 0 && metallic_location_ >= 0 &&
                                roughness_location_ >= 0 && specular_location_ >= 0;
+            material_loaded_ = material_loaded_ && flat_color_location_ >= 0;
         }
         material_owned_ = true;
         initialized_ = true;
@@ -266,10 +315,17 @@ public:
         initialized_ = false;
         light_direction_location_ = -1;
         light_intensity_location_ = -1;
+        sky_color_location_ = -1;
+        ground_color_location_ = -1;
+        fill_intensity_location_ = -1;
+        rim_color_location_ = -1;
+        rim_intensity_location_ = -1;
+        rim_power_location_ = -1;
         view_position_location_ = -1;
         metallic_location_ = -1;
         roughness_location_ = -1;
         specular_location_ = -1;
+        flat_color_location_ = -1;
     }
 
     [[nodiscard]] const Mesh* mesh_for(Primitive primitive) const noexcept {
@@ -288,10 +344,32 @@ public:
         const float direction[3] = {lighting.direction.x, lighting.direction.y,
                                     lighting.direction.z};
         const float intensity = lighting.intensity;
+        const float sky_color[3] = {lighting.sky_color.r, lighting.sky_color.g,
+                                    lighting.sky_color.b};
+        const float ground_color[3] = {lighting.ground_color.r,
+                                       lighting.ground_color.g,
+                                       lighting.ground_color.b};
+        const float fill_intensity = lighting.fill_intensity;
+        const float rim_color[3] = {lighting.rim_color.r, lighting.rim_color.g,
+                                    lighting.rim_color.b};
+        const float rim_intensity = lighting.rim_intensity;
+        const float rim_power = lighting.rim_power;
         const float position[3] = {view_position.x, view_position.y, view_position.z};
         SetShaderValue(material_.shader, light_direction_location_, direction,
                        SHADER_UNIFORM_VEC3);
         SetShaderValue(material_.shader, light_intensity_location_, &intensity,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(material_.shader, sky_color_location_, sky_color,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(material_.shader, ground_color_location_, ground_color,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(material_.shader, fill_intensity_location_, &fill_intensity,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(material_.shader, rim_color_location_, rim_color,
+                       SHADER_UNIFORM_VEC3);
+        SetShaderValue(material_.shader, rim_intensity_location_, &rim_intensity,
+                       SHADER_UNIFORM_FLOAT);
+        SetShaderValue(material_.shader, rim_power_location_, &rim_power,
                        SHADER_UNIFORM_FLOAT);
         SetShaderValue(material_.shader, view_position_location_, position,
                        SHADER_UNIFORM_VEC3);
@@ -306,6 +384,12 @@ public:
         SetShaderValue(material_.shader, roughness_location_, &roughness,
                        SHADER_UNIFORM_FLOAT);
         SetShaderValue(material_.shader, specular_location_, &specular,
+                       SHADER_UNIFORM_FLOAT);
+    }
+
+    void set_flat_color(bool enabled) const {
+        const float value = enabled ? 1.0F : 0.0F;
+        SetShaderValue(material_.shader, flat_color_location_, &value,
                        SHADER_UNIFORM_FLOAT);
     }
 
@@ -357,10 +441,17 @@ private:
     Material material_{};
     int light_direction_location_{-1};
     int light_intensity_location_{-1};
+    int sky_color_location_{-1};
+    int ground_color_location_{-1};
+    int fill_intensity_location_{-1};
+    int rim_color_location_{-1};
+    int rim_intensity_location_{-1};
+    int rim_power_location_{-1};
     int view_position_location_{-1};
     int metallic_location_{-1};
     int roughness_location_{-1};
     int specular_location_{-1};
+    int flat_color_location_{-1};
     bool initialized_{false};
     bool material_owned_{false};
     bool material_loaded_{false};
@@ -384,6 +475,15 @@ Matrix part_transform(const Transform& transform) {
     append(MatrixScale(transform.scale.x, transform.scale.y, transform.scale.z));
     append(MatrixTranslate(-transform.pivot.x, -transform.pivot.y, -transform.pivot.z));
     return result;
+}
+
+void begin_straight_alpha_composite() {
+    // Accumulate premultiplied RGB while preserving Porter-Duff source-over
+    // alpha. The transparent PNG export unpremultiplies RGB exactly once.
+    rlSetBlendFactorsSeparate(RL_SRC_ALPHA, RL_ONE_MINUS_SRC_ALPHA,
+                              RL_ONE, RL_ONE_MINUS_SRC_ALPHA,
+                              RL_FUNC_ADD, RL_FUNC_ADD);
+    BeginBlendMode(BLEND_CUSTOM_SEPARATE);
 }
 
 void draw_part(const Part& part, const MaterialStyle& default_material,
@@ -444,13 +544,80 @@ void draw_part(const Part& part, const MaterialStyle& default_material,
     color.a = static_cast<unsigned char>(
         static_cast<float>(color.a) * std::clamp(part.opacity, 0.0F, 1.0F) + 0.5F);
     if (part.blend == BlendMode::AlphaBlend || part.blend == BlendMode::Cutout) {
-        BeginBlendMode(BLEND_ALPHA);
+        begin_straight_alpha_composite();
     }
     DrawMesh(*mesh, mesh_cache.material_for(color), part_transform(t));
     if (part.blend == BlendMode::AlphaBlend || part.blend == BlendMode::Cutout) {
         EndBlendMode();
     }
     if (generated.vertexCount > 0) UnloadMesh(generated);
+}
+
+void draw_contact_shadows(const ModelDocument& model, const ViewportEffects& effects) {
+    if (effects.shadow_opacity <= 0.0F) return;
+    const float softness = std::clamp(effects.shadow_softness, 0.0F, 1.0F);
+    const int layers = softness > 0.0F ? 8 : 1;
+    begin_straight_alpha_composite();
+    for (const Part& part : model.parts()) {
+        if (part.primitive == Primitive::Plane) continue;
+        const Transform& transform = part.transform;
+        const float radius = std::max(std::fabs(transform.scale.x),
+                                      std::fabs(transform.scale.z)) * 0.48F;
+        if (radius <= 0.0F) continue;
+        const float bottom = transform.position.y - std::fabs(transform.scale.y) * 0.5F;
+        const float contact = std::exp(-std::max(bottom, 0.0F) * 0.7F);
+        const float total_alpha = std::clamp(
+            effects.shadow_opacity * effects.shadow_color.a * contact, 0.0F, 1.0F);
+        if (total_alpha <= 0.0F) continue;
+        const float layer_alpha = layers == 1
+            ? total_alpha
+            : 1.0F - std::pow(1.0F - total_alpha, 1.0F / static_cast<float>(layers));
+        ::Color color = ray_color(effects.shadow_color);
+        color.a = static_cast<unsigned char>(layer_alpha * 255.0F + 0.5F);
+        for (int layer = 0; layer < layers; ++layer) {
+            const float fraction = layers == 1
+                ? 0.0F
+                : static_cast<float>(layers - 1 - layer) /
+                    static_cast<float>(layers - 1);
+            const float layer_radius = radius * (1.0F + softness * 0.65F * fraction);
+            const float y = 0.003F + static_cast<float>(layer) * 0.0002F;
+            DrawCylinderEx({transform.position.x, y, transform.position.z},
+                           {transform.position.x, y + 0.001F, transform.position.z},
+                           layer_radius, layer_radius, 48, color);
+        }
+    }
+    EndBlendMode();
+}
+
+void draw_silhouette_outlines(const ModelDocument& model,
+                              const ViewportEffects& effects,
+                              const PrimitiveMeshCache& mesh_cache) {
+    if (effects.outline_width <= 0.0F) return;
+    mesh_cache.set_flat_color(true);
+    rlEnableBackfaceCulling();
+    for (const Part& source : model.parts()) {
+        Part outline = source;
+        const float width = effects.outline_width * 2.0F;
+        const auto expand = [width](float scale) {
+            return scale < 0.0F ? scale - width : scale + width;
+        };
+        outline.transform.scale.x = expand(outline.transform.scale.x);
+        outline.transform.scale.y = expand(outline.transform.scale.y);
+        outline.transform.scale.z = expand(outline.transform.scale.z);
+        outline.color = effects.outline_color;
+        outline.opacity = 1.0F;
+        outline.blend = effects.outline_color.a < 1.0F
+            ? BlendMode::AlphaBlend
+            : BlendMode::Opaque;
+        outline.material_override = MaterialStyle{};
+        const float determinant = outline.transform.scale.x *
+                                  outline.transform.scale.y *
+                                  outline.transform.scale.z;
+        rlSetCullFace(determinant < 0.0F ? RL_CULL_FACE_BACK : RL_CULL_FACE_FRONT);
+        draw_part(outline, model.material_default(), mesh_cache);
+    }
+    rlSetCullFace(RL_CULL_FACE_BACK);
+    mesh_cache.set_flat_color(false);
 }
 
 enum class SelectionKind {
@@ -781,6 +948,7 @@ Camera3D fixed_camera(ViewportCameraMode mode, const ViewportCameraState& author
 
 void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
                             bool orbiting, const ViewportLighting& lighting,
+                            const ViewportEffects& effects,
                             const std::string& error, bool transparent,
                             const SelectionState& selection, bool interactive_ui,
                             const PrimitiveMeshCache& mesh_cache) {
@@ -799,6 +967,8 @@ void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
         DrawSphere(sun_tip, 0.12F, ::Color{255, 220, 90, 255});
     }
     mesh_cache.set_frame(lighting, camera.position);
+    draw_contact_shadows(model, effects);
+    draw_silhouette_outlines(model, effects, mesh_cache);
     // Keep opaque/cutout depth writes ahead of alpha-blended parts. The
     // document order remains the deterministic tie-breaker for translucent
     // assets; authors can order those parts back-to-front when needed.
@@ -831,11 +1001,12 @@ void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
 
 void draw_viewport_frame(const ModelDocument& model, const Camera3D& camera,
                          bool orbiting, const ViewportLighting& lighting,
+                         const ViewportEffects& effects,
                          const std::string& error, bool transparent,
                          const SelectionState& selection, bool interactive_ui,
                          const PrimitiveMeshCache& mesh_cache) {
     BeginDrawing();
-    draw_viewport_contents(model, camera, orbiting, lighting, error, transparent,
+    draw_viewport_contents(model, camera, orbiting, lighting, effects, error, transparent,
                            selection, interactive_ui, mesh_cache);
     EndDrawing();
 }
@@ -904,6 +1075,7 @@ int run_capture(const LiveAppOptions& options) {
     const auto export_snapshot = [&](const ModelDocument& snapshot_model,
                                      ViewportCameraMode mode,
                                      const ViewportLighting& snapshot_lighting,
+                                     const ViewportEffects& snapshot_effects,
                                      const ViewportCameraState& snapshot_camera,
                                      const AssetFraming& snapshot_framing,
                                      const std::filesystem::path& output_path,
@@ -913,8 +1085,9 @@ int run_capture(const LiveAppOptions& options) {
         for (int frame = 1; frame <= 2; ++frame) {
             BeginTextureMode(target);
             const SelectionState no_selection;
-            draw_viewport_contents(snapshot_model, camera, false, snapshot_lighting, {},
-                                   options.transparent, no_selection, false, mesh_cache);
+            draw_viewport_contents(snapshot_model, camera, false, snapshot_lighting,
+                                   snapshot_effects, {}, options.transparent, no_selection,
+                                   false, mesh_cache);
             EndTextureMode();
             if (label == "final") {
                 std::fprintf(stderr, "CAPTURE: deterministic frame %d/2\n", frame);
@@ -927,7 +1100,23 @@ int run_capture(const LiveAppOptions& options) {
         Image image = LoadImageFromTexture(target.texture);
         const bool loaded = image.data != nullptr && image.width == options.width &&
                             image.height == options.height;
-        if (loaded && !options.transparent) {
+        if (loaded && options.transparent) {
+            // OpenGL's standard source-alpha blend stores premultiplied RGB in
+            // the transparent render texture. PNG consumers expect straight
+            // alpha, so restore edge RGB before export to avoid dark fringes.
+            auto* pixels = static_cast<unsigned char*>(image.data);
+            const std::size_t pixel_count = static_cast<std::size_t>(image.width) *
+                                             static_cast<std::size_t>(image.height);
+            for (std::size_t index = 0; index < pixel_count; ++index) {
+                const unsigned alpha = pixels[index * 4U + 3U];
+                if (alpha == 0U || alpha == 255U) continue;
+                for (std::size_t channel = 0; channel < 3; ++channel) {
+                    const unsigned premultiplied = pixels[index * 4U + channel];
+                    pixels[index * 4U + channel] = static_cast<unsigned char>(
+                        std::min(255U, (premultiplied * 255U + alpha / 2U) / alpha));
+                }
+            }
+        } else if (loaded) {
             auto* pixels = static_cast<unsigned char*>(image.data);
             const std::size_t pixel_count = static_cast<std::size_t>(image.width) *
                                              static_cast<std::size_t>(image.height);
@@ -952,6 +1141,7 @@ int run_capture(const LiveAppOptions& options) {
     };
 
     bool exported = export_snapshot(model, *result.camera_mode, *result.lighting,
+                                    *result.effects,
                                     *result.camera, *result.framing,
                                     *options.screenshot_path, "final");
     if (exported && options.captures_directory) {
@@ -969,6 +1159,7 @@ int run_capture(const LiveAppOptions& options) {
                     *options.captures_directory / filename.str();
                 const CaptureSnapshot& snapshot = result.captures[index];
                 if (!export_snapshot(snapshot.model, snapshot.camera_mode, snapshot.lighting,
+                                     snapshot.effects,
                                      snapshot.camera, snapshot.framing, capture_path,
                                      filename.str())) {
                     exported = false;
@@ -1031,6 +1222,7 @@ int run_live_app(const LiveAppOptions& options) {
     bool valid = false;
     ViewportCameraMode camera_mode = ViewportCameraMode::OrbitPerspective;
     ViewportLighting lighting;
+    ViewportEffects effects;
     SelectionState selection;
     camera.projection = viewport_camera_is_orthographic(camera_mode)
         ? CAMERA_ORTHOGRAPHIC
@@ -1060,6 +1252,7 @@ int run_live_app(const LiveAppOptions& options) {
                 model.swap(completion->model); // Apply only between rendered frames.
                 const ViewportCameraMode next_mode = *completion->result.camera_mode;
                 const ViewportLighting next_lighting = *completion->result.lighting;
+                const ViewportEffects next_effects = *completion->result.effects;
                 const bool was_orthographic = viewport_camera_is_orthographic(camera_mode);
                 const bool is_orthographic = viewport_camera_is_orthographic(next_mode);
                 if (was_orthographic != is_orthographic) {
@@ -1069,6 +1262,7 @@ int run_live_app(const LiveAppOptions& options) {
                                                     : CAMERA_PERSPECTIVE;
                 camera_mode = next_mode;
                 lighting = next_lighting;
+                effects = next_effects;
                 if (!completion->result.dependencies.empty()) {
                     watcher.set_paths(completion->result.dependencies);
                 }
@@ -1125,7 +1319,8 @@ int run_live_app(const LiveAppOptions& options) {
             }
             mouse_gesture.active = false;
         }
-        draw_viewport_frame(model, camera, orbiting, lighting, error, options.transparent,
+        draw_viewport_frame(model, camera, orbiting, lighting, effects, error,
+                            options.transparent,
                             selection, true, mesh_cache);
     }
 

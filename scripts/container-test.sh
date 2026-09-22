@@ -268,7 +268,7 @@ grep -F '"diagnostics":[]' test-results/complex-repeat.inspect.json >/dev/null
 grep -F 'RENDER: primitive mesh cache ready (10 reusable meshes, shared forward shader ready)' \
     test-results/complex-repeat.log >/dev/null
 grep -F 'shared forward shader ready' test-results/complex-repeat.log >/dev/null
-grep -F '"material":{"default":{"metallic":0,"roughness":0.5,"specular":0.25,"opacity":1},"perPartOverrides":[]}' \
+grep -F '"material":{"default":{"metallic":0,"roughness":0.5,"specular":0.25,"opacity":1},"perPartOverrides":[{"partId":2,"style":{"metallic":0.800000012,"roughness":0.200000003,"specular":0.449999988,"opacity":1}},{"partId":3,"style":{"metallic":0.0500000007,"roughness":0.75,"specular":0.200000003,"opacity":1}},{"partId":4,"style":{"metallic":0.349999994,"roughness":0.300000012,"specular":0.899999976,"opacity":1}}]}' \
     test-results/material-lighting.inspect.json >/dev/null
 grep -F '"cameraMode":"fixed-orthographic"' \
     test-results/material-lighting.inspect.json >/dev/null

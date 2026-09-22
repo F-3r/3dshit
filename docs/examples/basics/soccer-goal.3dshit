@@ -1,0 +1,272 @@
+3dshit 1
+
+\ A simple soccer goal made from tubes.
+\ x is width, y is height, and z points toward the back.
+camera-perspective
+0.7 1 0.45 light-direction
+frame-fit
+anchor-center
+
+: white-shiny
+  "#ffffff" color
+  0.15 metallic
+  0.18 roughness
+  0.8 specular
+;
+
+: plate-shiny
+  "#475569" color
+  0.15 metallic
+  0.18 roughness
+  0.8 specular
+;
+
+: screw-shiny
+  "#1f2937" color
+  0.2 metallic
+  0.2 roughness
+  0.85 specular
+;
+
+cylinder "left-post" name
+  -1.5 0 0 position
+  0.12 2 0.12 scale
+  white-shiny
+add
+
+cylinder "right-post" name
+  1.5 0 0 position
+  0.12 2 0.12 scale
+  white-shiny
+add
+
+cylinder "crossbar" name
+  1.5 2 0 position
+  0.12 3 0.12 scale
+  0 0 90 rotation
+  white-shiny
+add
+
+\ Each upper corner gets three short, slightly thicker connector tubes: X, Y, and Z.
+rounded-box "left-corner-x" name
+  -1.5 2 0 position
+  0.32 0.08 0.32 scale
+  0 0 -90 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "left-corner-y" name
+  -1.5 2 0 position
+  0.32 0.08 0.32 scale
+  180 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "left-corner-z" name
+  -1.5 2 0 position
+  0.32 0.08 0.32 scale
+  90 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "right-corner-x" name
+  1.5 2 0 position
+  0.32 0.08 0.32 scale
+  0 0 90 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "right-corner-y" name
+  1.5 2 0 position
+  0.32 0.08 0.32 scale
+  180 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "right-corner-z" name
+  1.5 2 0 position
+  0.32 0.08 0.32 scale
+  90 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+\ Floor rails connect the front poles to the ends of the rear supports.
+cylinder "left-floor-rail" name
+  -1.5 0 0 position
+  0.12 1 0.12 scale
+  90 0 0 rotation
+  white-shiny
+add
+
+cylinder "right-floor-rail" name
+  1.5 0 0 position
+  0.12 1 0.12 scale
+  90 0 0 rotation
+  white-shiny
+add
+
+\ Rear supports continue from the top connectors and meet the floor 1 m behind the poles.
+cylinder "left-rear-support" name
+  -1.5 2 0.3 position
+  0.12 2.118962 0.12 scale
+  160.709953 0 0 rotation
+  white-shiny
+add
+
+cylinder "right-rear-support" name
+  1.5 2 0.3 position
+  0.12 2.118962 0.12 scale
+  160.709953 0 0 rotation
+  white-shiny
+add
+
+\ Thicker collars reinforce both ends of each diagonal support.
+rounded-box "left-rear-support-top-joint" name
+  -1.5 2 0.3 position
+  0.32 0.08 0.32 scale
+  160.709953 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "right-rear-support-top-joint" name
+  1.5 2 0.3 position
+  0.32 0.08 0.32 scale
+  160.709953 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "left-rear-support-floor-joint" name
+  -1.5 0 1 position
+  0.32 0.08 0.32 scale
+  160.709953 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "right-rear-support-floor-joint" name
+  1.5 0 1 position
+  0.32 0.08 0.32 scale
+  160.709953 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+\ Short, thicker tube collars mark the four floor joints.
+rounded-box "left-front-floor-joint" name
+  -1.5 0.04 0 position
+  0.32 0.08 0.32 scale
+  90 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "right-front-floor-joint" name
+  1.5 0.04 0 position
+  0.32 0.08 0.32 scale
+  90 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "left-front-pole-floor-joint" name
+  -1.5 0.04 0 position
+  0.32 0.08 0.32 scale
+  0 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "right-front-pole-floor-joint" name
+  1.5 0.04 0 position
+  0.32 0.08 0.32 scale
+  0 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "left-rear-floor-joint" name
+  -1.5 0.04 1 position
+  0.32 0.08 0.32 scale
+  90 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "right-rear-floor-joint" name
+  1.5 0.04 1 position
+  0.32 0.08 0.32 scale
+  90 0 0 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+\ A rear floor crossbar ties the two diagonal supports together.
+cylinder "rear-floor-crossbar" name
+  1.5 0 1 position
+  0.12 3 0.12 scale
+  0 0 90 rotation
+  white-shiny
+add
+
+rounded-box "right-rear-crossbar-joint" name
+  1.5 0.04 1 position
+  0.32 0.08 0.32 scale
+  0 0 90 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+rounded-box "left-rear-crossbar-joint" name
+  -1.5 0.04 1 position
+  0.32 0.08 0.32 scale
+  0 0 -90 rotation
+  2 bevel-segments
+  plate-shiny
+add
+
+\ Small dark heads suggest screws through the six main joint plates.
+sphere "left-upper-screw" name
+  -1.5 2 0 position
+  0.07 0.07 0.07 scale
+  screw-shiny
+add
+
+sphere "right-upper-screw" name
+  1.5 2 0 position
+  0.07 0.07 0.07 scale
+  screw-shiny
+add
+
+sphere "left-front-screw" name
+  -1.5 0.08 0 position
+  0.07 0.07 0.07 scale
+  screw-shiny
+add
+
+sphere "right-front-screw" name
+  1.5 0.08 0 position
+  0.07 0.07 0.07 scale
+  screw-shiny
+add
+
+sphere "left-rear-screw" name
+  -1.5 0.08 1 position
+  0.07 0.07 0.07 scale
+  screw-shiny
+add
+
+sphere "right-rear-screw" name
+  1.5 0.08 1 position
+  0.07 0.07 0.07 scale
+  screw-shiny
+add
+
+commit

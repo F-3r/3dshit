@@ -61,6 +61,10 @@ void write_vec3(std::ostream& output, const threedshit::Vec3& value) {
     output << '[' << value.x << ',' << value.y << ',' << value.z << ']';
 }
 
+void write_color(std::ostream& output, const threedshit::Color& value) {
+    output << '[' << value.r << ',' << value.g << ',' << value.b << ',' << value.a << ']';
+}
+
 void write_material_style(std::ostream& output,
                           const threedshit::MaterialStyle& material) {
     output << "{\"metallic\":" << material.metallic
@@ -135,7 +139,16 @@ void write_json_result(const threedshit::EvaluationResult& result,
     if (result.lighting) {
         std::cout << "{\"direction\":";
         write_vec3(std::cout, result.lighting->direction);
-        std::cout << ",\"intensity\":" << result.lighting->intensity << '}';
+        std::cout << ",\"intensity\":" << result.lighting->intensity
+                  << ",\"skyColor\":";
+        write_color(std::cout, result.lighting->sky_color);
+        std::cout << ",\"groundColor\":";
+        write_color(std::cout, result.lighting->ground_color);
+        std::cout << ",\"fillIntensity\":"
+                  << result.lighting->fill_intensity << ",\"rimColor\":";
+        write_color(std::cout, result.lighting->rim_color);
+        std::cout << ",\"rimIntensity\":" << result.lighting->rim_intensity
+                  << ",\"rimPower\":" << result.lighting->rim_power << '}';
     } else {
         std::cout << "null";
     }
@@ -149,6 +162,19 @@ void write_json_result(const threedshit::EvaluationResult& result,
         write_vec3(std::cout, result.camera->up);
         std::cout << ",\"fovy\":" << result.camera->fovy
                   << ",\"zoom\":" << result.camera->zoom << '}';
+    } else {
+        std::cout << "null";
+    }
+    std::cout << ",\"effects\":";
+    if (result.effects) {
+        std::cout << "{\"outlineColor\":";
+        write_color(std::cout, result.effects->outline_color);
+        std::cout << ",\"outlineWidth\":" << result.effects->outline_width
+                  << ",\"shadowColor\":";
+        write_color(std::cout, result.effects->shadow_color);
+        std::cout << ",\"shadowOpacity\":" << result.effects->shadow_opacity
+                  << ",\"shadowSoftness\":" << result.effects->shadow_softness
+                  << '}';
     } else {
         std::cout << "null";
     }

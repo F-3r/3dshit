@@ -56,12 +56,34 @@ cat >"$explicit_fixture" <<'EOF'
 3dshit 1
 0.5 1 0.375 light-direction
 0.5 light-intensity
+"#80c0ff" sky-color
+"#402010" ground-color
+0.35 fill-intensity
+"#ffc080" rim-color
+0.4 rim-intensity
+5 rim-power
+"#102030" outline-color
+0.08 outline-width
+"#40302080" shadow-color
+0.65 shadow-opacity
+0.75 shadow-softness
 cube add
 EOF
 "$binary" inspect "$explicit_fixture" --json >"$output"
 grep -F '"ok":true' "$output" >/dev/null
 grep -F '"lighting":{"direction":[' "$output" >/dev/null
 grep -F '"intensity":0.5' "$output" >/dev/null
+grep -F '"skyColor":[0.501960814,0.752941191,1,1]' "$output" >/dev/null
+grep -F '"groundColor":[0.250980407,0.125490203,0.0627451017,1]' "$output" >/dev/null
+grep -F '"fillIntensity":0.349999994' "$output" >/dev/null
+grep -F '"rimColor":[1,0.752941191,0.501960814,1]' "$output" >/dev/null
+grep -F '"rimIntensity":0.400000006' "$output" >/dev/null
+grep -F '"rimPower":5' "$output" >/dev/null
+grep -F '"effects":{"outlineColor":[0.0627451017,0.125490203,0.188235298,1]' "$output" >/dev/null
+grep -F '"outlineWidth":0.0799999982' "$output" >/dev/null
+grep -F '"shadowColor":[0.250980407,0.188235298,0.125490203,0.501960814]' "$output" >/dev/null
+grep -F '"shadowOpacity":0.649999976' "$output" >/dev/null
+grep -F '"shadowSoftness":0.75' "$output" >/dev/null
 
 cat >"$failure_fixture" <<'EOF'
 3dshit 1
@@ -77,6 +99,7 @@ grep -F '"ok":false' "$output" >/dev/null
 grep -F '"model":null' "$output" >/dev/null
 grep -F '"cameraMode":null' "$output" >/dev/null
 grep -F '"lighting":null' "$output" >/dev/null
+grep -F '"effects":null' "$output" >/dev/null
 grep -F '"material":null' "$output" >/dev/null
 grep -F '"diagnostics":[{"line":2,"column":1,"message":"unknown word '\''unknown'\''"}]' "$output" >/dev/null
 

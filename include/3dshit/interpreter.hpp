@@ -57,8 +57,26 @@ enum class ViewportCameraMode {
 struct ViewportLighting {
     Vec3 direction{0.0F, 1.0F, 0.0F};
     float intensity{1.0F};
+    Color sky_color{};
+    Color ground_color{};
+    float fill_intensity{0.18F};
+    Color rim_color{};
+    float rim_intensity{0.0F};
+    float rim_power{3.0F};
 
     friend bool operator==(const ViewportLighting&, const ViewportLighting&) = default;
+};
+
+// Optional shared renderer passes. Defaults disable both passes exactly so
+// existing files retain their previous output.
+struct ViewportEffects {
+    Color outline_color{0.0F, 0.0F, 0.0F, 1.0F};
+    float outline_width{0.0F};
+    Color shadow_color{0.0F, 0.0F, 0.0F, 1.0F};
+    float shadow_opacity{0.0F};
+    float shadow_softness{0.5F};
+
+    friend bool operator==(const ViewportEffects&, const ViewportEffects&) = default;
 };
 
 struct ViewportCameraState {
@@ -90,6 +108,7 @@ struct CaptureSnapshot {
     ModelDocument model;
     ViewportCameraMode camera_mode{ViewportCameraMode::OrbitPerspective};
     ViewportLighting lighting{};
+    ViewportEffects effects{};
     ViewportCameraState camera{};
     AssetFraming framing{};
 };
@@ -108,6 +127,8 @@ struct EvaluationResult {
     std::optional<ViewportCameraMode> camera_mode;
     // Present only after the complete source evaluates successfully.
     std::optional<ViewportLighting> lighting;
+    // Present only after the complete source evaluates successfully.
+    std::optional<ViewportEffects> effects;
     // Explicit camera controls are viewport metadata, never model parts.
     std::optional<ViewportCameraState> camera;
     std::optional<AssetFraming> framing;

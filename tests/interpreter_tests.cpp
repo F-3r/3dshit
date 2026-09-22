@@ -159,6 +159,25 @@ void selects_viewport_lighting_atomically() {
                  1.0F));
     assert(close(result.lighting->intensity, 0.75F));
 
+    const EvaluationResult fill = evaluate(
+        "\"#80c0ff\" sky-color \"#402010ff\" ground-color 0.35 fill-intensity "
+        "\"#ffc080\" rim-color 0.4 rim-intensity 5 rim-power cube add",
+        model);
+    assert(fill.ok());
+    assert(fill.lighting.has_value());
+    assert(close(fill.lighting->sky_color.r, 128.0F / 255.0F));
+    assert(close(fill.lighting->sky_color.g, 192.0F / 255.0F));
+    assert(close(fill.lighting->sky_color.b, 1.0F));
+    assert(close(fill.lighting->ground_color.r, 64.0F / 255.0F));
+    assert(close(fill.lighting->ground_color.g, 32.0F / 255.0F));
+    assert(close(fill.lighting->ground_color.b, 16.0F / 255.0F));
+    assert(close(fill.lighting->fill_intensity, 0.35F));
+    assert(close(fill.lighting->rim_color.r, 1.0F));
+    assert(close(fill.lighting->rim_color.g, 192.0F / 255.0F));
+    assert(close(fill.lighting->rim_color.b, 128.0F / 255.0F));
+    assert(close(fill.lighting->rim_intensity, 0.4F));
+    assert(close(fill.lighting->rim_power, 5.0F));
+
     const EvaluationResult defaults = evaluate("cube add", model);
     assert(defaults.ok());
     assert(defaults.lighting == ViewportLighting{});
@@ -186,6 +205,44 @@ void selects_viewport_lighting_atomically() {
     assert(bad_direction.diagnostics.size() == 1);
     assert(bad_direction.diagnostics.front().message ==
            "'light-direction' expects: x y z");
+    const EvaluationResult bad_fill = evaluate("1.1 fill-intensity cube add", model);
+    assert(!bad_fill.ok());
+    assert(!bad_fill.lighting.has_value());
+    assert(bad_fill.diagnostics.front().message ==
+           "'fill-intensity' expects a number in [0,1]");
+    const EvaluationResult bad_sky = evaluate("\"blue\" sky-color cube add", model);
+    assert(!bad_sky.ok());
+    assert(!bad_sky.lighting.has_value());
+    assert(bad_sky.diagnostics.front().message ==
+           "'sky-color' expects #RRGGBB or #RRGGBBAA");
+    const EvaluationResult bad_rim = evaluate("17 rim-power cube add", model);
+    assert(!bad_rim.ok());
+    assert(!bad_rim.lighting.has_value());
+    assert(bad_rim.diagnostics.front().message ==
+           "'rim-power' expects a number in [1,16]");
+
+    const EvaluationResult effects = evaluate(
+        "\"#102030ff\" outline-color 0.08 outline-width "
+        "\"#40302080\" shadow-color 0.65 shadow-opacity 0.75 shadow-softness cube add",
+        model);
+    assert(effects.ok());
+    assert(effects.effects.has_value());
+    assert(close(effects.effects->outline_color.r, 16.0F / 255.0F));
+    assert(close(effects.effects->outline_color.g, 32.0F / 255.0F));
+    assert(close(effects.effects->outline_width, 0.08F));
+    assert(close(effects.effects->shadow_color.r, 64.0F / 255.0F));
+    assert(close(effects.effects->shadow_color.a, 128.0F / 255.0F));
+    assert(close(effects.effects->shadow_opacity, 0.65F));
+    assert(close(effects.effects->shadow_softness, 0.75F));
+
+    const EvaluationResult default_effects = evaluate("cube add", model);
+    assert(default_effects.ok());
+    assert(default_effects.effects == ViewportEffects{});
+    const EvaluationResult bad_width = evaluate("0.3 outline-width cube add", model);
+    assert(!bad_width.ok());
+    assert(!bad_width.effects.has_value());
+    assert(bad_width.diagnostics.front().message ==
+           "'outline-width' expects a number in [0,0.25]");
 }
 
 void stores_renderer_independent_material_metadata() {
@@ -349,6 +406,48 @@ void evaluates_numeric_arithmetic() {
     assert(model.size() == 1);
     assert(model.parts()[0].transform.position == (Vec3{5.0F, 5.0F, 6.0F}));
     assert(model.parts()[0].transform.scale == (Vec3{4.0F, 1.0F, 7.0F}));
+}
+
+void evaluates_stack_words_and_logic() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+1 2 swap drop 2 = if cube add else sphere add then
+1 2 over + + 4 = if
+  1 2 3 rot drop swap > if cone add then
+else
+  wedge add
+then
+)", model);
+    assert(result.ok());
+    assert(model.size() == 2);
+    assert(model.parts().front().primitive == Primitive::Cube);
+    assert(model.parts().back().primitive == Primitive::Cone);
+
+    const auto boolean_result = evaluate(
+        "0 not 2 3 < and 4 3 > or if cube add then", model);
+    assert(boolean_result.ok());
+    assert(model.size() == 1);
+    assert(model.parts().front().primitive == Primitive::Cube);
+}
+
+void rejects_invalid_stack_words_and_logic_atomically() {
+    ModelDocument model;
+    assert(evaluate("cube add", model));
+    const auto check = [&](std::string_view source, std::string_view message) {
+        const auto result = evaluate(source, model);
+        assert(!result);
+        assert(result.diagnostics.size() == 1);
+        assert(result.diagnostics.front().message == message);
+        assert(model.size() == 1);
+        assert(model.parts().front().primitive == Primitive::Cube);
+    };
+    check("drop", "'drop' requires a value");
+    check("swap", "'swap' expects two values");
+    check("1 over", "'over' expects two values");
+    check("1 2 rot", "'rot' expects three values");
+    check("1 =", "'=' expects: number number");
+    check("\"not-a-number\" not", "'not' expects: number");
+    check("1 and", "'and' expects: number number");
 }
 
 void rejects_invalid_arithmetic_atomically() {
@@ -600,9 +699,13 @@ validate
     assert(result.output[0].ends_with(
         "validate constant group end-group if else then camera-perspective "
         "camera-orthographic camera-fixed-perspective camera-fixed-orthographic "
-        "light-direction light-intensity sides rings segments top-radius "
+        "light-direction light-intensity sky-color ground-color fill-intensity "
+        "rim-color rim-intensity rim-power "
+        "outline-color outline-width shadow-color shadow-opacity shadow-softness "
+        "sides rings segments top-radius "
         "major-radius tube-radius corner-radius bevel-segments mirror-x mirror-y "
-        "mirror-z radial-add planar-add opacity opaque cutout alpha-blend "
+        "mirror-z radial-add planar-add opacity metallic roughness specular "
+        "opaque cutout alpha-blend "
         "camera-position camera-target camera-up camera-fov camera-zoom camera-orbit capture "
         "frame-fit anchor-center anchor-bottom anchor-custom frame-padding mix lighten darken "
         "a-shape z-shape"));
@@ -830,6 +933,32 @@ void evaluates_per_part_transparency() {
     assert(invalid.diagnostics.front().message ==
            "'opacity' expects a number in [0,1]");
     assert(model.size() == 3);
+}
+
+void evaluates_per_part_material_settings() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+cube "metal" name 0.8 metallic 0.25 roughness 0.5 specular add
+sphere "default" name add
+)", model);
+    assert(result.ok());
+    assert(model.size() == 2);
+    assert((model.parts()[0].material_override ==
+            std::optional<MaterialStyle>{MaterialStyle{0.8F, 0.25F, 0.5F, 1.0F}}));
+    assert(!model.parts()[1].material_override.has_value());
+
+    const auto check_invalid = [&](std::string_view source) {
+        const auto invalid = evaluate(source, model);
+        assert(!invalid);
+        assert(invalid.diagnostics.size() == 1);
+        assert(invalid.diagnostics.front().message.find("expects a number in [0,1]") !=
+               std::string::npos);
+        assert(model.size() == 2);
+        assert(model.parts()[0].name == "metal");
+    };
+    check_invalid("cube -0.1 metallic add");
+    check_invalid("cube 1.1 roughness add");
+    check_invalid("cube 2 specular add");
 }
 
 void evaluates_flattened_components_atomically() {
@@ -1282,6 +1411,8 @@ int main() {
     duplicates_unfinished_parts_independently();
     evaluates_reusable_definitions();
     evaluates_numeric_arithmetic();
+    evaluates_stack_words_and_logic();
+    rejects_invalid_stack_words_and_logic_atomically();
     rejects_invalid_arithmetic_atomically();
     evaluates_bounded_repetition();
     rejects_invalid_or_unbounded_repetition_atomically();
@@ -1296,6 +1427,7 @@ int main() {
     evaluates_parameterized_primitives_and_symmetry();
     rejects_unbounded_primitive_parameters_atomically();
     evaluates_per_part_transparency();
+    evaluates_per_part_material_settings();
     evaluates_flattened_components_atomically();
     evaluates_reusable_component_with_redefined_palette();
     derives_bounded_hex_colors();

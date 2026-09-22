@@ -1,0 +1,16 @@
+\ A reusable lantern component. The importing file supplies every name with
+\ a `lantern-` prefix before each invocation.
+
+: lantern
+  cube
+    lantern-width lantern-height lantern-depth scale
+    lantern-body-color color
+    add
+  sphere
+    0 0.55 0 position
+    lantern-glow-color color
+    lantern-glow-opacity opacity
+    alpha-blend
+    add
+;
+component lantern

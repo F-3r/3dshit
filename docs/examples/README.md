@@ -14,6 +14,8 @@ asset.
   [`basics/castle.3dshit`](basics/castle.3dshit),
   [`basics/starfighter.3dshit`](basics/starfighter.3dshit), and
   [`basics/4x4-suv.3dshit`](basics/4x4-suv.3dshit) — complete low-poly assets.
+- [`basics/soccer-goal.3dshit`](basics/soccer-goal.3dshit) — a simple soccer goal
+  with thicker three-axis corner connectors.
 - [`basics/spiral-tower.3dshit`](basics/spiral-tower.3dshit) — reusable
   unfinished parts with `dup`.
 
@@ -37,8 +39,17 @@ asset.
   checkpoints with stable framing.
 - [`components/wheels.3dshit`](components/wheels.3dshit) — a reusable wheel
   component.
+- [`components/customizable-wheel.3dshit`](components/customizable-wheel.3dshit)
+  — one component configured with different geometry and color constants.
+- [`components/customizable-lanterns.3dshit`](components/customizable-lanterns.3dshit)
+  — an imported component customized for two instances; its library is in
+  [`components/customizable-lantern.3dshit`](components/customizable-lantern.3dshit).
 - [`rendering/stylized-asset.3dshit`](rendering/stylized-asset.3dshit) — a
   soft-plastic part and a translucent part under directional lighting.
+- [`rendering/environment-lighting.3dshit`](rendering/environment-lighting.3dshit)
+  — sky/ground fill, rim lighting, and smooth-versus-flat shading.
+- [`rendering/outlined-shadowed-asset.3dshit`](rendering/outlined-shadowed-asset.3dshit)
+  — optional silhouette outlines and soft contact shadows.
 
 Renderer and interpreter fixtures whose primary purpose is automated evidence
 are documented with the development verification suite instead of being listed

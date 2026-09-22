@@ -11,16 +11,16 @@ Useful documented targets include:
 
 - soft gum: non-metallic, fairly rough, moderate specular response, and a
   saturated color;
-- glossy plastic or metal: a light-colored silhouette and a bright fixed sun
-  for baked highlights; the current renderer uses its shared soft-plastic
-  material defaults;
+- glossy plastic or metal: a light-colored silhouette, per-part `metallic`,
+  `roughness`, and `specular` settings, and a bright fixed sun for baked
+  highlights;
 - blue translucent glass: per-part color and opacity with alpha blending;
 - rim-lit: a controlled edge highlight, if an optional render pass is enabled;
 - outlined or shadowed: optional post-processing applied during export.
 
 Global material defaults and per-part overrides are the primary implementation
 surface. The first three recipes should not require environment maps or game
-scene data.
+scene data. Parts without those words use the shared soft-plastic defaults.
 
 ## Optional post-processing
 

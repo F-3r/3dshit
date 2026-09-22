@@ -1,0 +1,14 @@
+3dshit 1
+0.6 1 0.35 light-direction
+0.75 light-intensity
+"#8fc7ff" sky-color
+"#d28b55" ground-color
+0.45 fill-intensity
+"#b9dcff" rim-color
+0.35 rim-intensity
+3 rim-power
+
+begin
+sphere -1.25 0.9 0 position 1.5 1.5 1.5 scale "#d9e6f2" color add
+rounded-box 1.25 0.9 0 position 1.5 1.5 1.5 scale 0 28 0 rotation "#d9e6f2" color add
+commit

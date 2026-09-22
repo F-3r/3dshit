@@ -1,0 +1,36 @@
+3dshit 1
+camera-fixed-orthographic
+5 3.8 6 camera-position
+0 0.9 0 camera-target
+6 camera-zoom
+
+# A cool sky and warm ground keep the unlit side colorful.
+0.55 1 0.35 light-direction
+0.72 light-intensity
+"#9dccff" sky-color
+"#d79a6b" ground-color
+0.38 fill-intensity
+
+# Rim light is optional; zero intensity disables it.
+"#c9e4ff" rim-color
+0.28 rim-intensity
+3 rim-power
+
+begin
+sphere
+  "smooth-lighting" name
+  -1.25 0.9 0 position
+  1.5 1.5 1.5 scale
+  "#e5edf5" color
+  0.7 roughness
+add
+
+rounded-box
+  "flat-face-comparison" name
+  1.25 0.9 0 position
+  1.5 1.5 1.5 scale
+  0 25 0 rotation
+  "#e5edf5" color
+  0.7 roughness
+add
+commit

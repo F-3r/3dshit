@@ -1,0 +1,37 @@
+3dshit 1
+camera-fixed-orthographic
+5 4 6 camera-position
+0 1 0 camera-target
+6 camera-zoom
+
+0.55 1 0.3 light-direction
+0.78 light-intensity
+"#dbeafe" sky-color
+"#f0b98d" ground-color
+0.32 fill-intensity
+
+# Both passes are opt-in. Set width or opacity to zero to disable them.
+"#172033" outline-color
+0.075 outline-width
+"#263348" shadow-color
+0.5 shadow-opacity
+0.8 shadow-softness
+
+begin
+sphere
+  "blue-orb" name
+  -1.15 0.85 0 position
+  1.4 1.4 1.4 scale
+  "#60a5fa" color
+  0.25 roughness
+  0.45 specular
+add
+
+rounded-box
+  "coral-block" name
+  1.15 0.85 0 position
+  1.4 1.4 1.4 scale
+  0 25 0 rotation
+  "#fb7185" color
+add
+commit

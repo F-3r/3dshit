@@ -65,6 +65,24 @@ check_transparent_png() {
     }
 }
 
+check_straight_alpha_png() {
+    image=$1
+    ffmpeg -y -v error -i "$image" -f rawvideo -pix_fmt rgba "$work/pixels.rgba"
+    od -An -v -tu1 "$work/pixels.rgba" | awk '
+      { for (i=1; i+3<=NF; i+=4) {
+          r=$i; g=$(i+1); b=$(i+2); a=$(i+3)
+          if (a > 0 && a < 255) {
+            partial=1
+            if (r > a && r > g*2 && r > b*2) straight=1
+          }
+        } }
+      END { exit !(partial && straight) }
+    ' || {
+        echo "error: $image lacks correctly colored straight-alpha translucent RGB" >&2
+        exit 1
+    }
+}
+
 capture render docs/examples/basics/hello.3dshit --output "$work/render.png" \
     --width 320 --height 200 --transparent
 check_transparent_png "$work/render.png"
@@ -73,5 +91,14 @@ check_transparent_png "$work/render.png"
 capture --once docs/examples/basics/hello.3dshit --screenshot "$work/once.png" \
     --width 320 --height 200 --transparent
 check_transparent_png "$work/once.png"
+
+cat >"$work/straight-alpha.3dshit" <<'EOF'
+3dshit 1
+camera-fixed-orthographic
+sphere "#ff4020" color 0.35 opacity alpha-blend add
+EOF
+capture render "$work/straight-alpha.3dshit" --output "$work/straight-alpha.png" \
+    --width 320 --height 200 --transparent
+check_straight_alpha_png "$work/straight-alpha.png"
 
 echo "render option validation and capture test passed"

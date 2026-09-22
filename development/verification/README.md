@@ -46,11 +46,11 @@ Current roadmap-slice evidence:
   it records the normalized lighting direction, intensity, seven parts, and no
   diagnostics.
 - `material-lighting.3dshit`, `material-lighting.png`, and
-  `material-lighting.inspect.json`: the explicitly
-  versioned fixed-camera material example captured under ARM64 Linux/Xvfb. The
-  image proves visible per-face shading through the shared forward shader; the
-  inspection records the neutral-albedo soft-plastic defaults and empty reserved
-  per-part override list.
+  `material-lighting.inspect.json`: the explicitly versioned fixed-camera
+  material example captured under ARM64 Linux/Xvfb. The image proves visible
+  per-face shading through the shared forward shader; the inspection records
+  the neutral-albedo soft-plastic defaults and three per-part material
+  overrides.
 - `adversarial-showcase.png`: the six-part fixed-orthographic showcase rendered
   from `development/verification/adversarial-showcase.3dshit` under ARM64 Linux/Xvfb. It shows
   the bounded conditional marker sequence, nested group path, and authored

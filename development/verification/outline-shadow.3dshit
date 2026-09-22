@@ -1,0 +1,18 @@
+3dshit 1
+camera-fixed-orthographic
+0.6 1 0.35 light-direction
+0.8 light-intensity
+"#dbeafe" sky-color
+"#f4b183" ground-color
+0.35 fill-intensity
+
+"#172033" outline-color
+0.08 outline-width
+"#263348" shadow-color
+0.55 shadow-opacity
+0.8 shadow-softness
+
+begin
+sphere -1.2 0.85 0 position 1.4 1.4 1.4 scale "#60a5fa" color add
+rounded-box 1.2 0.85 0 position 1.4 1.4 1.4 scale 0 25 0 rotation "#fb7185" color add
+commit
