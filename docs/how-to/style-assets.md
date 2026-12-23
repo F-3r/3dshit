@@ -122,6 +122,45 @@ See
 [`outlined-shadowed-asset.3dshit`](../examples/rendering/outlined-shadowed-asset.3dshit)
 for the complete combination.
 
+## Bevel edges and light a lens
+
+The [salvage rover](../examples/tiny-salvage/assets/rover/reference-rover.3dshit)
+uses a faceted housing, directional shadows between parts, and a glowing lens.
+A minimal assembly uses these settings.
+
+```text
+3dshit 1
+-0.34 1 0.61 light-direction
+0.79 cast-shadow
+0.82 occlusion
+rounded-box 1.2 0.9 0.4 scale 0.25 corner-radius 1 bevel-segments "#48414a" color add
+sphere 0 0 0.2 position 0.6 0.6 0.15 scale "#ffb622" color 1 emission add
+point-light 0 0 0.42 position "#ffad40" color 3.6 intensity 0.95 range add
+```
+
+The corner radius scales with the shortest side. Use one bevel segment for
+crisp facets or increase it for smoother transitions. Plain `cube` stays sharp.
+
+`cast-shadow` uses the sun direction. `occlusion` darkens creases using
+visible depth, so it can vary with the camera. Both default to zero.
+`emission` brightens a surface and spreads its color into a soft halo.
+The halo is a screen effect. Place a `point-light` just ahead of the lens to
+light the surrounding housing. Increase `range` to reach nearby panels.
+Point lights do not cast their own shadows.
+Opaque and cutout parts contribute to the depth and glow passes.
+Alpha-blended parts can be self-lit but do not cast shadows or generate bloom.
+
+## Round a tire shoulder
+
+Rotate the Y axis onto the axle after choosing the tire diameter and width.
+Here the bevel radius is 37% of the 0.79 width. Five segments round each rim.
+
+```text
+3dshit 1
+beveled-cylinder 32 sides 0.37 corner-radius 5 bevel-segments
+  1.74 0.79 1.74 scale 0 0 90 rotation "#302e39" color add
+```
+
 ## Export with transparency
 
 All lighting and effect passes share the live-preview and PNG-capture path.

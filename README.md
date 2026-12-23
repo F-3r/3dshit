@@ -4,10 +4,14 @@
 assets. A `.3dshit` file describes one model using a small Forth-like language.
 Edit the source, see the result in the viewport, and export a PNG when it is
 ready. The language includes transforms, colors, opacity and per-part material
-controls, arithmetic, bounded repetition, conditionals, stack manipulation,
+controls, parameterized components, arithmetic, bounded repetition,
+conditionals, stack manipulation,
 and numeric logic for procedural asset construction. The shared renderer
 supports linear-light directional and sky/ground lighting, optional rim light,
-silhouette outlines, soft contact shadows, and straight-alpha PNG export.
+beveled boxes and cylinders, up to eight point lights, silhouette outlines, ground contact shadows, directional
+shadows, ambient occlusion, emissive bloom, and straight-alpha PNG export.
+The [salvage rover](docs/examples/tiny-salvage/assets/rover/reference-rover.3dshit)
+combines these surface and lighting controls.
 
 ## Start here
 

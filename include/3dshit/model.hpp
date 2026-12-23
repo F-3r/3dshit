@@ -38,6 +38,7 @@ struct MaterialStyle {
     float roughness{0.5F};
     float specular{0.25F};
     float opacity{1.0F};
+    float emission{0.0F};
 
     friend bool operator==(const MaterialStyle&, const MaterialStyle&) = default;
 };
@@ -70,7 +71,10 @@ enum class Primitive {
     Capsule,
     Pipe,
     RoundedBox,
+    BeveledCylinder,
 };
+
+inline constexpr std::size_t primitive_count = static_cast<std::size_t>(Primitive::BeveledCylinder) + 1;
 
 using PrimitiveType = Primitive;
 using Vector3 = Vec3;
@@ -106,10 +110,10 @@ public:
     PartCatalog() noexcept;
 
     [[nodiscard]] const PartDefinition* find(std::string_view word) const noexcept;
-    [[nodiscard]] const std::array<PartDefinition, 10>& definitions() const noexcept;
+    [[nodiscard]] const std::array<PartDefinition, primitive_count>& definitions() const noexcept;
 
 private:
-    std::array<PartDefinition, 10> definitions_;
+    std::array<PartDefinition, primitive_count> definitions_;
 };
 
 struct Part {

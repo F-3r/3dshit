@@ -1,0 +1,266 @@
+3dshit 1
+camera-fixed-orthographic
+"#fff6ec" sky-color
+"#998699" ground-color
+0.61 fill-intensity
+-0.34 1 0.61 light-direction
+0.82 light-intensity
+0.79 cast-shadow
+0.78 occlusion
+"#ffdebb" rim-color
+0.32 rim-intensity
+0 shadow-opacity
+0 outline-width
+1.62 constant track-half
+1.25 constant axle-z
+0.92 constant radius-wheel
+
+\ +Y up, +Z forward. All four tires sit on y=0.
+"#302e39" constant rubber
+"#464550" constant tread
+"#292834" constant iron
+"#595866" constant steel
+"#777582" constant edge
+"#f9ecda" constant ivory
+"#ff8305" constant safety
+"#cc4d06" constant oxide
+"#ffaf17" constant amber
+"#05c9db" constant cyan
+"#006679" constant inset
+
+\ Fillets use a fraction of each housing's shortest side.
+: casing { span rise depth fillet paint }
+  rounded-box span rise depth scale fillet corner-radius 1 bevel-segments paint color add
+;
+component casing
+
+\ Each lug rolls over the shoulder of the beveled rubber core.
+\ The central pads reach radius 0.92. Shoulder faces descend at 57 degrees.
+: pad
+ rounded-box 0.075 corner-radius 1 bevel-segments -0.125 0.844 0 position 0.245 0.152 0.327 scale tread color 0.1 specular add
+ rounded-box 0.075 corner-radius 1 bevel-segments 0.125 0.844 0 position 0.245 0.152 0.327 scale tread color 0.1 specular add
+;
+component pad
+
+\ XYZ Euler angles for each mirrored shoulder pair, computed from
+\ Rx(index * 22.5 degrees) Rz(57 degrees). Offsets follow radius 0.7475.
+: shoulder { dy dz rx ry rz }
+ rounded-box 0.125 corner-radius 1 bevel-segments -0.260 dy dz position
+   0.31 0.158 0.283 scale rx ry rz rotation "#403e49" color 0.065 specular add
+ rounded-box 0.125 corner-radius 1 bevel-segments 0.260 dy dz position
+   0.31 0.158 0.283 scale rx ry -1 * rz -1 * rotation "#403e49" color 0.065 specular add
+;
+component shoulder
+: tire
+ beveled-cylinder 32 sides 0.37 corner-radius 5 bevel-segments
+   1.74 0.79 1.74 scale 0 0 90 rotation rubber color 0.08 specular add
+ 16 times pad i 22.5 * 0 0 rotation add end
+ 0.7475 0 0 0 57 shoulder add
+ 0.6906 0.28606 12.71293 -18.7201 54.89609 shoulder add
+ 0.52856 0.52856 28.57444 -36.3723 47.4356 shoulder add
+ 0.28606 0.6906 52.74597 -50.78967 30.51003 shoulder add
+ 0 0.7475 90 -57 0 shoulder add
+ -0.28606 0.6906 127.25403 -50.78967 -30.51003 shoulder add
+ -0.52856 0.52856 151.42556 -36.3723 -47.4356 shoulder add
+ -0.6906 0.28606 167.28707 -18.7201 -54.89609 shoulder add
+ -0.7475 0 180 0 -57 shoulder add
+ -0.6906 -0.28606 -167.28707 18.7201 -54.89609 shoulder add
+ -0.52856 -0.52856 -151.42556 36.3723 -47.4356 shoulder add
+ -0.28606 -0.6906 -127.25403 50.78967 -30.51003 shoulder add
+ 0 -0.7475 -90 57 0 shoulder add
+ 0.28606 -0.6906 -52.74597 50.78967 30.51003 shoulder add
+ 0.52856 -0.52856 -28.57444 36.3723 47.4356 shoulder add
+ 0.6906 -0.28606 -12.71293 18.7201 54.89609 shoulder add
+ beveled-cylinder 32 sides 0.035 corner-radius 1.34 0.83 1.34 scale 0 0 90 rotation "#393743" color add
+ beveled-cylinder 32 sides 0.028 corner-radius 0.85 0.845 0.85 scale 0 0 90 rotation iron color add
+ beveled-cylinder 32 sides 0.047 corner-radius 0.77 0.91 0.77 scale 0 0 90 rotation "#ff7403" color add
+ beveled-cylinder 32 sides 0.04 corner-radius 0.405 0.913 0.405 scale 0 0 90 rotation "#a33b04" color add
+ beveled-cylinder 24 sides 0.05 corner-radius 0.29 0.915 0.29 scale 0 0 90 rotation "#702908" color add
+;
+component tire
+: axle
+ cone 0.5 top-radius 0.25 3.25 0.25 scale 0 0 90 rotation steel color add
+ cone 0.5 top-radius 0.36 2.78 0.36 scale 0 0 90 rotation rubber color add
+;
+component axle
+axle 0 radius-wheel axle-z position add
+axle 0 radius-wheel axle-z -1 * position add
+tire track-half -1 * radius-wheel axle-z position add
+tire track-half radius-wheel axle-z position add
+tire track-half -1 * radius-wheel axle-z -1 * position add
+tire track-half radius-wheel axle-z -1 * position add
+
+\ Keel, bumper and stepped fenders. The outer lips clear the tread.
+2.27 0.83 3.51 0.16 iron casing 0 1.19 0 position add
+rounded-box 0.09 corner-radius 1 bevel-segments 0 0.87 0 position 0.92 0.51 3.84 scale rubber color add
+rounded-box 0.09 corner-radius 1 bevel-segments 0 1.25 1.831 position 1.54 0.34 0.29 scale tread color add
+: flank { hand }
+ sphere hand 0.46 * 1.25 1.98 position 0.098 0.098 0.05 scale iron color add
+ rounded-box 0.09 corner-radius 1 bevel-segments hand 1.16 * 1.29 0 position 0.26 0.55 0.71 scale rubber color add
+ rounded-box 0.09 corner-radius 1 bevel-segments hand 1.3 * 1.24 0 position 0.04 0.105 0.39 scale oxide color add
+ rounded-box 0.09 corner-radius 1 bevel-segments hand 1.27 * 1.78 0 position 0.28 0.59 0.84 scale ivory color add
+ rounded-box 0.09 corner-radius 1 bevel-segments hand 1.411 * 1.85 -0.245 position 0.022 0.19 0.095 scale rubber color add
+ rounded-box 0.09 corner-radius 1 bevel-segments hand 1.365 * 2.067 1.59 position 0.17 0.38 0.51 scale safety color add
+ rounded-box 0.09 corner-radius 1 bevel-segments hand 1.365 * 2.111 -1.47 position 0.17 0.317 0.15 scale safety color add
+ rounded-box 0.09 corner-radius 1 bevel-segments hand 0.84 * 1.93 -1.855 position 0.39 0.19 0.048 scale iron color add
+ rounded-box 0.09 corner-radius 1 bevel-segments hand 0.84 * 1.93 -1.889 position 0.32 0.12 0.028 scale oxide color add
+;
+component flank
+2.35 0.87 3.7 0.2 ivory casing 0 1.925 0 position add
+2.82 0.47 3.68 0.29 ivory casing 0 2.127 0 position add
+1 flank add
+-1 flank add
+rounded-box 0.09 corner-radius 1 bevel-segments 0 1.73 1.858 position 1.22 0.12 0.04 scale safety color add
+
+\ Tray extends from z=-1.46 to 1.12. Rails sit on orange stanchions.
+2.19 0.155 2.62 0.26 tread casing 0 2.429 -0.17 position add
+: post
+ rounded-box 0.09 corner-radius 1 bevel-segments 0 2.681 0 position 0.123 0.45 0.127 scale safety color add
+ rounded-box 0.09 corner-radius 1 bevel-segments 0 2.491 0 position 0.139 0.154 0.14 scale rubber color add
+;
+component post
+: fence { side-sign }
+ cone 0.5 top-radius 12 sides 0.088 2.574 0.088 scale 90 0 0 rotation side-sign 1.073 * 2.853 -0.17 position steel color add
+ post side-sign 1.073 * 0 0.92 position add
+ post side-sign 1.073 * 0 -0.38 position add
+ post side-sign 1.073 * 0 -1.34 position add
+;
+component fence
+1 fence add
+-1 fence add
+: rail-end
+ cone 0.5 top-radius 12 sides 0.088 2.16 0.088 scale 0 0 90 rotation 0 2.853 0 position steel color add
+ post -0.734 0 0 position add
+ post 0.92 0 0 position add
+;
+component rail-end
+rail-end 0 0 1.1 position add
+post 0.49 0 1.1 position add
+rail-end 0 0 -1.44 position add
+
+: bin { coat }
+ 0.72 0.714 0.71 0.066 coat casing add
+ rounded-box 0.09 corner-radius 1 bevel-segments -0.36 0 0 position 0.024 0.282 0.32 scale iron color add
+ rounded-box 0.09 corner-radius 1 bevel-segments -0.377 0 0 position 0.015 0.199 0.24 scale coat color add
+ rounded-box 0.09 corner-radius 1 bevel-segments 0 0.36 0 position 0.34 0.019 0.33 scale rubber color add
+;
+component bin
+steel bin -0.61 2.86 -1.03 position add
+safety bin -0.61 2.86 -0.29 position add
+steel bin 0.14 2.86 -0.3 position add
+safety bin 0.14 2.86 -1.03 position add
+safety bin 0.74 2.785 0.725 position 0.79 0.79 0.79 scale add
+rounded-box 0.09 corner-radius 1 bevel-segments -0.998 2.86 -1.03 position 0.016 0.141 0.113 scale cyan color add
+rounded-box 0.09 corner-radius 1 bevel-segments -0.61 3.247 -1.03 position 0.67 0.065 0.16 scale safety color add
+
+: battery
+ 0.858 0.911 0.823 0.06 cyan casing add
+ 2 times
+   rounded-box 0.09 corner-radius 1 bevel-segments 0 i 0.392 * 0.19 - 0.414 position 0.48 0.305 0.019 scale inset color add
+   rounded-box 0.09 corner-radius 1 bevel-segments 0 i 0.392 * 0.19 - 0.426 position 0.433 0.261 0.012 scale cyan color add
+ end
+ rounded-box 0.09 corner-radius 1 bevel-segments -0.43 0 0 position 0.015 0.41 0.34 scale inset color add
+ rounded-box 0.09 corner-radius 1 bevel-segments -0.439 0 0 position 0.01 0.362 0.301 scale "#049aad" color add
+ rounded-box 0.09 corner-radius 1 bevel-segments 0 0.46 0 position 0.398 0.019 0.389 scale inset color add
+ rounded-box 0.09 corner-radius 1 bevel-segments 0 0.473 0 position 0.33 0.01 0.31 scale "#00abc4" color add
+ rounded-box 0.09 corner-radius 1 bevel-segments -0.334 0.321 0.416 position 0.08 0.08 0.02 scale inset color add
+;
+component battery
+battery 0 2.962 0.614 position add
+: scrap-case
+ rounded-box 0.09 corner-radius 1 bevel-segments 0.82 0.684 0.65 scale oxide color add
+ rounded-box 0.09 corner-radius 1 bevel-segments -0.414 0 0 position 0.023 0.103 0.335 scale iron color add
+ rounded-box 0.09 corner-radius 1 bevel-segments 0 0.343 0 position 0.398 0.02 0.184 scale iron color add
+ rounded-box 0.09 corner-radius 1 bevel-segments 0 0 0.33 position 0.345 0.235 0.027 scale safety color add
+;
+component scrap-case
+scrap-case 0.565 3.29 -0.11 position -26 0 0 rotation add
+rounded-box 0.09 corner-radius 1 bevel-segments 0.665 2.77 -0.55 position 0.565 0.544 1.56 scale iron color add
+rounded-box 0.09 corner-radius 1 bevel-segments 0.726 3.098 0.243 position 0.44 0.331 0.461 scale tread color add
+
+\ Open center bearings and a loose eight-tooth gear.
+: ring-link { finish }
+ rounded-box 0.09 corner-radius 1 bevel-segments 0 0.195 0 position 0.115 0.132 0.157 scale finish color add
+;
+component ring-link
+: cog
+ 12 times ivory ring-link 0 0 i 30 * rotation add end
+;
+component cog
+: tooth
+ rounded-box 0.09 corner-radius 1 bevel-segments 0 0.302 0 position 0.129 0.174 0.157 scale ivory color add
+;
+component tooth
+cog -0.48 3.573 -0.355 position add
+8 times tooth -0.48 3.573 -0.355 position 0 0 i 45 * rotation add end
+12 times steel ring-link 0.724 3.319 0.91 position 0 0 i 30 * rotation add end
+12 times tread ring-link -0.738 2.756 0.736 position 0 0 i 30 * rotation add end
+rounded-box 0.09 corner-radius 1 bevel-segments -0.726 2.76 0.247 position 0.478 0.51 0.344 scale tread color add
+rounded-box 0.09 corner-radius 1 bevel-segments -0.48 3.208 -0.568 position 0.52 0.22 0.584 scale steel color add
+
+: beacon
+ 0.32 1.028 0.31 0.12 tread casing 0 3.329 0 position add
+ cone 0.43 top-radius 8 sides 0 4.094 0 position 0.211 0.541 0.211 scale steel color add
+ cone 0.5 top-radius 8 sides 0 4.327 0 position 0.204 0.11 0.204 scale iron color add
+ cone 0.5 top-radius 10 sides 0 4.539 0 position 0.391 0.155 0.391 scale safety color add
+ cone 0.248 top-radius 10 sides 0 4.671 0 position 0.391 0.114 0.391 scale amber color add
+ cone 0.248 top-radius 10 sides 0 4.407 0 position 0.391 0.114 0.391 scale 180 0 0 rotation safety color add
+;
+component beacon
+beacon -0.17 0 -1.01 position add
+
+\ Concentric reflector and amber lens on the front bulkhead.
+: lantern
+ \ Warm spill from just ahead of the lens. Emission controls the visible halo.
+ point-light 0 0 0.37 position "#ff9a32" color 5.5 intensity 1.08 range add
+ 0.93 0.73 0.27 0.36 tread casing add
+ cone 0.46 top-radius 24 sides 0.69 0.082 0.69 scale 90 0 0 rotation 0 0 0.132 position iron color add
+ cone 0.46 top-radius 24 sides 0.633 0.063 0.633 scale 90 0 0 rotation 0 0 0.167 position "#ff8308" color 1 emission add
+ cone 0.42 top-radius 24 sides 0.56 0.048 0.56 scale 90 0 0 rotation 0 0 0.198 position "#ffbf25" color 1 emission add
+ sphere 0 0 0.22 position 0.27 0.27 0.072 scale "#ffffbd" color 0.95 emission add
+;
+component lantern
+lantern -0.632 1.972 1.953 position add
+
+\ Mount (0.55,1.96,2.05) to elbow (0.55,2.93,2.83).
+0.67 0.62 0.24 0.22 steel casing 0.55 1.96 1.93 position add
+cone 0.5 top-radius 8 sides 0.58 0.51 0.58 scale 0 0 90 rotation 0.55 1.96 2.05 position safety color add
+rounded-box 0.09 corner-radius 1 bevel-segments 0.55 2.445 2.44 position 0.32 0.355 1.25 scale -51.2 0 0 rotation tread color add
+cone 0.5 top-radius 8 sides 0.684 0.36 0.684 scale 0 0 90 rotation 0.55 2.93 2.83 position safety color add
+cone 0.452 top-radius 8 sides 0.684 0.03 0.684 scale 0 0 90 rotation 0.356 2.93 2.83 position safety color add
+cone 0.452 top-radius 8 sides 0.684 0.03 0.684 scale 0 0 -90 rotation 0.744 2.93 2.83 position safety color add
+cone 0.5 top-radius 0.258 0.42 0.258 scale 0 0 90 rotation 0.55 2.93 2.83 position iron color add
+cone 0.5 top-radius 0.218 0.47 0.218 scale 0 0 90 rotation 0.55 2.93 2.83 position edge color add
+
+\ Local Y follows the spindle from the elbow to the point.
+: bit
+ rounded-box 0.09 corner-radius 1 bevel-segments 0 0.38 0 position 0.277 0.76 0.28 scale steel color add
+ cone 0.5 top-radius 12 sides 0 0.707 0 position 0.563 0.155 0.563 scale tread color add
+ cone 0.15 top-radius 16 sides 0 1.313 0 position 0.586 1.16 0.586 scale iron color add
+ cone 0.443 top-radius 16 sides 0 1.005 0 position 0.71 0.32 0.71 scale edge color add
+ cone 0.45 top-radius 16 sides 0 0.835 0 position 0.71 0.021 0.71 scale 180 0 0 rotation "#b4a898" color add
+ cone 0.45 top-radius 16 sides 0 1.175 0 position 0.629 0.021 0.629 scale steel color add
+ cone 0.41 top-radius 16 sides 0 1.337 0 position 0.527 0.24 0.527 scale edge color add
+ cone 0.45 top-radius 16 sides 0 1.207 0 position 0.527 0.021 0.527 scale 180 0 0 rotation "#b4a898" color add
+ cone 0.34 top-radius 16 sides 0 1.625 0 position 0.381 0.22 0.381 scale edge color add
+ cone 0.45 top-radius 16 sides 0 1.505 0 position 0.381 0.021 0.381 scale 180 0 0 rotation "#b4a898" color add
+ cone 0.055 top-radius 16 sides 0 1.94 0 position 0.228 0.31 0.228 scale edge color add
+;
+component bit
+bit 0.55 2.93 2.83 position 130 0 0 rotation add
+0 2.12 0.48 camera-target
+8.2 camera-zoom
+0 30 10 camera-orbit
+capture
+45 30 10 camera-orbit capture
+90 30 10 camera-orbit capture
+135 30 10 camera-orbit capture
+180 30 10 camera-orbit capture
+225 30 10 camera-orbit capture
+270 30 10 camera-orbit capture
+315 30 10 camera-orbit capture
+
+\ Match the reference crop at 1360 x 1140 after the square sprite captures.
+-0.12 2.12 0.48 camera-target
+315 30 10 camera-orbit
+5.95 camera-zoom

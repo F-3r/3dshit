@@ -23,7 +23,7 @@ bool close(float left, float right) { return std::fabs(left - right) < 0.0001F; 
 
 void catalog_exposes_each_builtin_once() {
     PartCatalog catalog;
-    assert(catalog.definitions().size() == 10);
+    assert(catalog.definitions().size() == 11);
     std::set<std::string_view> words;
     for (const PartDefinition& definition : catalog.definitions()) {
         assert(!definition.word.empty());
@@ -234,6 +234,15 @@ void selects_viewport_lighting_atomically() {
     assert(close(effects.effects->shadow_color.a, 128.0F / 255.0F));
     assert(close(effects.effects->shadow_opacity, 0.65F));
     assert(close(effects.effects->shadow_softness, 0.75F));
+
+    const auto lit = evaluate("0.7 cast-shadow 0.5 occlusion rounded-box 0.12 corner-radius "
+                              "3 bevel-segments 0.8 emission add capture", model);
+    assert(lit.ok() && close(lit.effects->cast_shadow, 0.7F));
+    assert(close(lit.captures.front().effects.occlusion, 0.5F));
+    assert(close(lit.captures.front().effects.cast_shadow, 0.7F));
+    assert(close(model.parts()[0].parameters.corner_radius, 0.12F));
+    assert(model.parts()[0].parameters.bevel_segments == 3);
+    assert(close(model.parts()[0].material_override->emission, 0.8F));
 
     const EvaluationResult default_effects = evaluate("cube add", model);
     assert(default_effects.ok());
@@ -680,6 +689,129 @@ void rejects_invalid_or_unbounded_definitions() {
     assert(model.size() == 1);
 }
 
+void evaluates_parameterized_components_and_rotated_children() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+: jewel { size tint }
+  cube size 1 size scale tint color 1 0 0 position add
+;
+component jewel
+"jewel" describe
+2 "#ff0000" jewel 0 0 90 rotation add
+3 "#00ff00" jewel 0 0 180 rotation add
+)", model);
+    assert(result.ok());
+    assert(model.size() == 2);
+    assert(close(model.parts()[0].transform.position.x, 0.0F));
+    assert(close(model.parts()[0].transform.position.y, 1.0F));
+    assert(close(model.parts()[1].transform.position.x, -1.0F));
+    assert(close(model.parts()[0].transform.scale.x, 2.0F));
+    assert(close(model.parts()[1].transform.scale.x, 3.0F));
+    assert(close(model.parts()[0].color.r, 1.0F));
+    assert(close(model.parts()[1].color.g, 1.0F));
+    assert(result.output[0].find("component size tint") != std::string::npos);
+    const auto invalid = evaluate(": item { x x } cube add ; component item", model);
+    assert(!invalid);
+    assert(model.size() == 2);
+    assert(invalid.diagnostics[0].message ==
+           "invalid or duplicate component parameter 'x'");
+    const auto reserved = evaluate(": item { cube } cube add ; component item", model);
+    assert(!reserved);
+    assert(reserved.diagnostics[0].message ==
+           "invalid or duplicate component parameter 'cube'");
+    const auto collision = evaluate(
+        ": other cube add ; : item { other } cube add ; component item", model);
+    assert(!collision);
+    assert(collision.diagnostics[0].message ==
+           "component parameter 'other' conflicts with a definition");
+    const auto missing = evaluate(": item { x } cube add ; component item item add", model);
+    assert(!missing);
+    assert(missing.diagnostics[0].message == "component 'item' expects 1 arguments");
+    assert(model.size() == 2);
+
+    const auto nested = evaluate(R"(
+7 constant size
+: inner { size } cube size 1 1 scale add ; component inner
+: outer { size } size 2 * inner add cube size 1 1 scale add ; component outer
+2 outer add
+)", model);
+    assert(nested.ok());
+    assert(model.size() == 2);
+    assert(close(model.parts()[0].transform.scale.x, 4.0F));
+    assert(close(model.parts()[1].transform.scale.x, 2.0F));
+
+    const auto captured = evaluate(R"(
+"#ff0000" constant tint
+: item { tint } cube tint color add ; component item
+tint item
+"#0000ff" constant tint
+add
+)", model);
+    assert(captured.ok());
+    assert(model.size() == 1);
+    assert(close(model.parts()[0].color.r, 1.0F));
+    assert(close(model.parts()[0].color.b, 0.0F));
+
+    const auto wrong_type = evaluate(R"(
+: item { x } cube x 1 1 scale add ; component item
+cube item add
+)", model);
+    assert(!wrong_type);
+    assert(wrong_type.diagnostics[0].message ==
+           "component 'item' expects numeric or string arguments");
+    assert(model.size() == 1);
+
+    const auto mirrored = evaluate(R"(
+: item wedge 1 0 0 position 0 0 90 rotation add ; component item
+item -1 1 1 scale add
+)", model);
+    assert(mirrored.ok());
+    assert(model.size() == 1);
+    assert(close(model.parts()[0].transform.position.x, -1.0F));
+    assert(close(model.parts()[0].transform.rotation.z, -90.0F));
+    assert(close(model.parts()[0].transform.scale.x, -1.0F));
+
+    const auto nested_rotation = evaluate(R"(
+: inner cube 1 0 0 position add ; component inner
+: outer inner 1 0 0 position add ; component outer
+outer 0 0 90 rotation add
+)", model);
+    assert(nested_rotation.ok());
+    assert(model.size() == 1);
+    assert(close(model.parts()[0].transform.position.x, 0.0F));
+    assert(close(model.parts()[0].transform.position.y, 2.0F));
+
+    const auto pivoted = evaluate(R"(
+: item cube 1 0 0 position add ; component item
+item 1 0 0 pivot 0 0 180 rotation add
+)", model);
+    assert(pivoted.ok());
+    assert(model.size() == 1);
+    assert(close(model.parts()[0].transform.position.x, 1.0F));
+    assert(close(model.parts()[0].transform.position.y, 0.0F));
+
+    const auto shear = evaluate(R"(
+: item cube 0 0 90 rotation add ; component item
+item 2 1 1 scale add
+)", model);
+    assert(!shear);
+    assert(shear.diagnostics[0].message ==
+           "component transforms require a representable rotation and scale");
+    assert(model.size() == 1);
+}
+
+void preserves_cone_top_radius_in_model() {
+    ModelDocument model;
+    const auto result = evaluate("cone 0.35 top-radius add", model);
+    assert(result.ok());
+    assert(model.size() == 1);
+    assert(model.parts()[0].primitive == Primitive::Cone);
+    assert(close(model.parts()[0].parameters.top_radius, 0.35F));
+    const auto invalid = evaluate("cone 4.1 top-radius add", model);
+    assert(!invalid);
+    assert(model.size() == 1);
+}
+
 void supports_deterministic_introspection() {
     ModelDocument model;
     const auto result = evaluate(R"(
@@ -701,10 +833,10 @@ validate
         "camera-orthographic camera-fixed-perspective camera-fixed-orthographic "
         "light-direction light-intensity sky-color ground-color fill-intensity "
         "rim-color rim-intensity rim-power "
-        "outline-color outline-width shadow-color shadow-opacity shadow-softness "
+        "outline-color outline-width shadow-color shadow-opacity shadow-softness cast-shadow occlusion "
         "sides rings segments top-radius "
         "major-radius tube-radius corner-radius bevel-segments mirror-x mirror-y "
-        "mirror-z radial-add planar-add opacity metallic roughness specular "
+        "mirror-z radial-add planar-add opacity metallic roughness specular emission "
         "opaque cutout alpha-blend "
         "camera-position camera-target camera-up camera-fov camera-zoom camera-orbit capture "
         "frame-fit anchor-center anchor-bottom anchor-custom frame-padding mix lighten darken "
@@ -872,7 +1004,7 @@ torus 12 sides 8 rings 0.8 major-radius 0.2 tube-radius
   mirror-x
   add
 capsule 10 sides add
-rounded-box 3 bevel-segments 0.25 corner-radius add
+rounded-box add
 cube "ray" name 4 45 radial-add
 plane "grid" name 2 2 1.5 planar-add
 )", model);
@@ -893,6 +1025,36 @@ plane "grid" name 2 2 1.5 planar-add
     }
 }
 
+void cylinder_and_light_snapshots() {
+    ModelDocument model;
+    const auto result = evaluate(R"(
+: lamp
+  point-light 1 0 0 position "#ff8800" color 2.5 intensity 0.75 range add
+;
+component lamp
+beveled-cylinder 32 sides 0.25 corner-radius 4 bevel-segments add
+capture
+lamp 2 3 4 position 0 0 90 rotation add
+capture
+point-light 0 0 1 color add
+)", model);
+    assert(result.ok() && model.size() == 1);
+    const auto& wheel = model.parts().front();
+    assert(wheel.primitive == Primitive::BeveledCylinder && wheel.id == 1);
+    assert(wheel.parameters.sides == 32 && wheel.parameters.bevel_segments == 4);
+    assert(close(wheel.parameters.corner_radius, 0.25F));
+    assert(result.captures.size() == 2);
+    assert(result.captures[0].lighting.point_lights.empty());
+    assert(result.captures[1].lighting.point_lights.size() == 1);
+    assert(result.lighting->point_lights.size() == 2);
+    const auto& lamp = result.captures[1].lighting.point_lights.front();
+    assert(close(lamp.position.x, 2) && close(lamp.position.y, 4) && close(lamp.position.z, 4));
+    assert(close(lamp.color.g, 136.0F / 255.0F) && close(lamp.range, 0.75F));
+    assert(close(lamp.intensity, 2.5F));
+    assert(close(result.lighting->point_lights.back().color.r, 0));
+    assert(evaluate("8 times point-light add end cube add", model).ok());
+}
+
 void rejects_unbounded_primitive_parameters_atomically() {
     ModelDocument model;
     assert(evaluate("cube add", model));
@@ -904,10 +1066,33 @@ void rejects_unbounded_primitive_parameters_atomically() {
         assert(model.size() == 1);
         assert(model.parts().front().primitive == Primitive::Cube);
     };
+    check("beveled-cylinder 65 sides add", "'sides' expects a count in [3,64]");
+    check("beveled-cylinder 0 bevel-segments add", "'bevel-segments' expects a count in [1,8]");
+    check("beveled-cylinder 0.6 corner-radius add", "'corner-radius' expects a radius in (0,0.5]");
+    check("sphere add point-light 0 range add", "'range' expects a number in [0.001,256]");
+    check("point-light 17 intensity add", "'intensity' expects a number in [0,16]");
+    check("point-light 2 0 0 color add", "point-light color channels must be in [0,1]");
+    check("point-light 0 0 0 rotation add", "'rotation' does not apply to point-light");
+    check("cube 1 range add", "'range' expects: point-light number");
+    check("9 times point-light add end", "point-light limit exceeded (8)");
     check("torus 2 sides add", "'sides' expects a count in [3,64]");
     check("sphere 65 rings add", "'rings' expects a count in [3,64]");
     check("rounded-box 9 bevel-segments add",
           "'bevel-segments' expects a count in [1,8]");
+    check("cube 8 sides add", "'sides' has no effect on cube");
+    check("sphere 8 sides add", "'sides' has no effect on sphere");
+    check("capsule 8 rings add", "'rings' has no effect on capsule");
+    check("pipe 0.2 top-radius add", "'top-radius' has no effect on pipe");
+    check("rounded-box 0.51 corner-radius add",
+          "'corner-radius' expects a radius in (0,0.5]");
+    check("cube 0.2 corner-radius add", "'corner-radius' has no effect on cube");
+    check("cube 1.1 emission add", "'emission' expects a number in [0,1]");
+    check("2 occlusion cube add", "'occlusion' expects a number in [0,1]");
+    check("-0.1 cast-shadow cube add", "'cast-shadow' expects a number in [0,1]");
+    check("torus 0 tube-radius add", "'tube-radius' requires a positive radius");
+    const auto located = evaluate("cube 8 sides add", model);
+    assert(located.diagnostics.front().line == 1);
+    assert(located.diagnostics.front().column == 8);
     check("cube 17 0 radial-add",
           "'radial-add' expects a non-zero angle in [-360,360]");
     check("cube 0 2 1 planar-add", "'planar-add' expects a count in [1,16]");
@@ -1419,12 +1604,15 @@ int main() {
     evaluates_nested_conditionals();
     rejects_malformed_conditionals_atomically();
     rejects_invalid_or_unbounded_definitions();
+    evaluates_parameterized_components_and_rotated_children();
+    preserves_cone_top_radius_in_model();
     supports_deterministic_introspection();
     evaluates_scoped_constants();
     rejects_invalid_constants_atomically();
     evaluates_nested_part_groups();
     rejects_invalid_or_unbounded_groups_atomically();
     evaluates_parameterized_primitives_and_symmetry();
+    cylinder_and_light_snapshots();
     rejects_unbounded_primitive_parameters_atomically();
     evaluates_per_part_transparency();
     evaluates_per_part_material_settings();

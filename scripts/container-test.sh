@@ -265,7 +265,7 @@ grep -F '"partCount":260' test-results/complex-repeat.inspect.json >/dev/null
 grep -F '"groupPath":["repeat-run"]' \
     test-results/complex-repeat.inspect.json >/dev/null
 grep -F '"diagnostics":[]' test-results/complex-repeat.inspect.json >/dev/null
-grep -F 'RENDER: primitive mesh cache ready (10 reusable meshes, shared forward shader ready)' \
+grep -F 'RENDER: primitive mesh cache ready (11 reusable meshes, shared forward shader ready)' \
     test-results/complex-repeat.log >/dev/null
 grep -F 'shared forward shader ready' test-results/complex-repeat.log >/dev/null
 grep -F '"material":{"default":{"metallic":0,"roughness":0.5,"specular":0.25,"opacity":1},"perPartOverrides":[{"partId":2,"style":{"metallic":0.800000012,"roughness":0.200000003,"specular":0.449999988,"opacity":1}},{"partId":3,"style":{"metallic":0.0500000007,"roughness":0.75,"specular":0.200000003,"opacity":1}},{"partId":4,"style":{"metallic":0.349999994,"roughness":0.300000012,"specular":0.899999976,"opacity":1}}]}' \
@@ -291,14 +291,39 @@ upload_count=$(grep -c 'RENDER: primitive mesh upload (' \
     test-results/complex-repeat.log || true)
 unload_count=$(grep -c 'RENDER: primitive mesh unload (' \
     test-results/complex-repeat.log || true)
-test "$upload_count" -eq 10 || {
-    echo "error: expected ten primitive mesh uploads, got $upload_count" >&2
+test "$upload_count" -eq 11 || {
+    echo "error: expected eleven primitive mesh uploads, got $upload_count" >&2
     exit 1
 }
-test "$unload_count" -eq 10 || {
-    echo "error: expected ten primitive mesh unloads, got $unload_count" >&2
+test "$unload_count" -eq 11 || {
+    echo "error: expected eleven primitive mesh unloads, got $unload_count" >&2
     exit 1
 }
+
+# Capture the same cylinder with no local illumination, a light outside its
+# range, then a second light within range. This also checks capture isolation.
+mkdir -p test-results/point-captures
+cat >test-results/point-check.3dshit <<'EOF_SCENE'
+3dshit 1
+camera-fixed-orthographic
+0 0 0 camera-target 30 20 6 camera-orbit 2 camera-zoom
+0 light-intensity 0.12 fill-intensity
+beveled-cylinder 0.2 corner-radius 4 bevel-segments "#808080" color add
+capture
+point-light 0 0 2 position 0.5 range add
+capture
+point-light 0 0 1 position "#ff9030" color 3 intensity 2 range add
+capture
+EOF_SCENE
+xvfb-run -a ./build/linux/3dshit render test-results/point-check.3dshit \
+    --transparent --width 192 --height 192 --output test-results/point-check.png \
+    --captures-dir test-results/point-captures
+cmp test-results/point-captures/capture-000.png test-results/point-captures/capture-001.png
+cmp test-results/point-captures/capture-002.png test-results/point-check.png
+if cmp -s test-results/point-captures/capture-001.png test-results/point-check.png; then
+    echo "error: a nearby point light did not illuminate the cylinder" >&2
+    exit 1
+fi
 
 ./scripts/verify-deterministic-capture.sh ./build/linux/3dshit test-results
 

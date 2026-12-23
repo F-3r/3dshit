@@ -48,6 +48,13 @@ cannot replace built-ins or definitions.
 word pushes a temporary instance; its transform words apply to the instance
 and `add` expands it into ordinary parts. Components may nest and are
 flattened atomically into the candidate model.
+Components may declare up to 16 local numeric or string parameters with
+`: name { parameter ... } ... ;`. The call consumes arguments in declaration
+order and captures them in the unfinished instance. The values are available
+inside that expansion, shadow global constants, and do not change if the
+caller later rebinds a constant. Names must be unique and may not be built-in,
+reserved, or user-defined words. Ordinary definitions cannot have parameters. `describe`
+lists a component's parameter names.
 
 Stack notation uses `--` to separate consumed values from produced values.
 `part` means an unfinished primitive. `add` is the operation that commits a
@@ -59,7 +66,7 @@ part to the candidate model.
 
 | Word | Stack effect | Description |
 | --- | --- | --- |
-| `cube`, `wedge`, `cylinder`, `cone`, `sphere`, `plane`, `torus`, `capsule`, `pipe`, `rounded-box` | `( -- part )` | Create a primitive. |
+| `cube`, `wedge`, `cylinder`, `beveled-cylinder`, `cone`, `sphere`, `plane`, `torus`, `capsule`, `pipe`, `rounded-box` | `( -- part )` | Create a primitive. |
 | `name` | `( part string -- part )` | Set the part name. |
 | `position` | `( part x y z -- part )` | Set translation. |
 | `rotation` | `( part x y z -- part )` | Set Euler rotation in degrees. |
@@ -72,9 +79,9 @@ part to the candidate model.
 | `over` | `( a b -- a b a )` | Copy the second value to the top. |
 | `rot` | `( a b c -- b c a )` | Move the third value to the top. |
 | `add` | `( part -- )` | Validate and append the part to the candidate model, recording the active group path. |
-| `sides`, `rings`, `segments` | `( part integer -- part )` | Set a bounded polygon, ring, or segment count in the inclusive range 3..64. |
-| `top-radius`, `major-radius`, `tube-radius`, `corner-radius` | `( part number -- part )` | Set a bounded primitive radius in the range 0..4. |
-| `bevel-segments` | `( part integer -- part )` | Set rounded-box bevel detail in the range 1..8. |
+| `sides`, `rings`, `segments` | `( part integer -- part )` | Set a supported mesh count in the inclusive range 3..64; see the shape table below. |
+| `top-radius`, `major-radius`, `tube-radius` | `( part number -- part )` | Set a supported primitive radius; see the shape table below. |
+| `corner-radius`, `bevel-segments` | `( part number -- part )` | For `rounded-box` and `beveled-cylinder`, radius is a fraction of the shortest scaled side in (0, 0.5]. Use 1–8 segments per cylinder rim or box half bevel. |
 | `mirror-x`, `mirror-y`, `mirror-z` | `( part -- part )` | Mirror the unfinished part across its corresponding local axis. |
 | `radial-add` | `( part count degrees -- )` | Add 1..64 deterministic copies around the local Y axis, rotating by `degrees` per copy. |
 | `planar-add` | `( part x-count z-count spacing -- )` | Add a deterministic X/Z grid with counts 1..16 and positive spacing. |
@@ -82,6 +89,7 @@ part to the candidate model.
 | `metallic` | `( part number -- part )` | Set per-part metallic response in the inclusive range 0..1. This creates or updates the part's material override. |
 | `roughness` | `( part number -- part )` | Set per-part roughness in the inclusive range 0..1. This creates or updates the part's material override. |
 | `specular` | `( part number -- part )` | Set per-part specular response in the inclusive range 0..1. This creates or updates the part's material override. |
+| `emission` | `( part number -- part )` | Blend toward self-lit color and control bloom from 0 to 1. Default 0. |
 | `opaque`, `cutout`, `alpha-blend` | `( part -- part )` | Select the per-part blend mode; alpha parts render after opaque/cutout parts. |
 | `begin`, `commit` | `( -- )` | Optional markers; the value stack must be empty. |
 
@@ -104,10 +112,27 @@ Control markers are checked for matching throughout the complete file before
 execution, including skipped branches. Definitions and loops may nest within
 the configured bounds.
 
-Primitive parameters are optional postfix refinements. Omitting them retains
-the current defaults: cylinders and cones use 20 sides, spheres use 16 rings
-and 16 segments, toruses use 24 major segments and 12 tube sides, and
-rounded boxes use two bevel segments. Copies made by `radial-add` and
+Primitive parameters are optional postfix refinements. Only the combinations
+below change rendered geometry. Using a refinement on any other shape fails
+at the refinement word with a source-located diagnostic and aborts evaluation.
+
+| Shape | Effective refinements and defaults | Rendered geometry |
+| --- | --- | --- |
+| `cube` | None | Unit cube. |
+| `wedge` | None | Fixed wedge. |
+| `plane` | None | Thin unit box (0.02 high). |
+| `beveled-cylinder` | `sides` (24), `corner-radius` (0.14), `bevel-segments` (3) | Centered on the origin along Y, with diameter and height 1 and quarter-circle rims. |
+| `cylinder` | `sides` (20) | Y-axis cylinder, radius 0.5 and height 1. |
+| `cone` | `sides` (20), `top-radius` (0) | Y-axis cone, base radius 0.5 and height 1. Positive top radius makes a capped frustum. |
+| `sphere` | `rings` (16), `segments` (16) | Radius 0.5 sphere. |
+| `torus` | `sides` (24), `rings` (12), `major-radius` (0.65), `tube-radius` (0.22) | Torus around the Y axis. |
+| `pipe` | `sides` (20), `rings` (12), `major-radius` (0.55), `tube-radius` (0.18) | Torus with different defaults. |
+| `capsule` | `sides` (16), `tube-radius` (0.28) | Currently a cylinder of height 1.45; it has no rounded ends. |
+| `rounded-box` | `corner-radius` (0.18), `bevel-segments` (2) | Unit box with rounded edges. One segment gives a faceted finish. |
+
+Counts are integers in 3..64. `top-radius` is in 0..4; the other supported
+radii must be greater than 0 and at most 4. All radii are in unscaled local
+space. `scale` changes the final dimensions. Copies made by `radial-add` and
 `planar-add` receive deterministic name suffixes and contiguous stable IDs.
 Their active group path is copied unchanged.
 
@@ -122,6 +147,17 @@ wheel 2 0 0 position add
 The expanded parts retain deterministic definition-local names and group paths;
 component transforms compose with local transforms. Expansion is bounded by the
 existing instruction, call-depth, and part limits.
+The parent scales a child position, rotates it in X/Y/Z Euler order about the
+parent pivot, then translates it. Scale, rotation, and pivot remain part of the
+child transform. Uniform-magnitude signed scales may mirror a component;
+child Euler signs are adjusted to keep that reflection consistent. A child
+rotation after a nonuniform parent scale can create
+shear and is rejected. When both parent and child rotate, they must use the
+same single axis; other combinations fail with a diagnostic.
+
+`top-radius` sets the upper radius of a cone in its unit local space. Zero
+retains a pointed cone; a positive radius generates a capped, flat-shaded
+frustum. Apply `scale` to change its final width, height, and depth.
 
 ### Imports and derived colors
 
@@ -157,6 +193,9 @@ digits, while any eight-digit input preserves alpha in the result. See the
 | `camera-orthographic` | `( -- )` | Orbiting orthographic camera. |
 | `camera-fixed-perspective` | `( -- )` | Fixed perspective camera. |
 | `camera-fixed-orthographic` | `( -- )` | Fixed orthographic camera. |
+| `point-light` | `( -- light )` | Start a white light at the origin. Use `position` and `color` as for parts, then `add` to commit it. |
+| `intensity` | `( light number -- light )` | Set brightness in [0, 16], default 1. Color alpha multiplies brightness. |
+| `range` | `( light number -- light )` | Set the cutoff distance in [0.001, 256] world units, default 1. |
 | `light-direction` | `( x y z -- )` | Set a non-zero sun direction; it is normalized. |
 | `light-intensity` | `( intensity -- )` | Set sun intensity in the inclusive range 0..1. |
 | `sky-color` | `( color -- )` | Set the sRGB color illuminating upward-facing surfaces. |
@@ -169,6 +208,8 @@ digits, while any eight-digit input preserves alpha in the result. See the
 | `outline-width` | `( width -- )` | Set local-space outline expansion in 0..0.25; zero disables it. |
 | `shadow-color` | `( color -- )` | Set the sRGB soft contact-shadow color. |
 | `shadow-opacity` | `( opacity -- )` | Set contact-shadow opacity in 0..1; zero disables it. |
+| `cast-shadow` | `( strength -- )` | Set directional shadows between surfaces from 0 to 1. Default 0. |
+| `occlusion` | `( strength -- )` | Set screen-space ambient occlusion from 0 to 1. Default 0. |
 | `shadow-softness` | `( softness -- )` | Set deterministic contact-shadow softness in 0..1. |
 | `camera-position`, `camera-target`, `camera-up` | `( x y z -- )` | Set explicit camera vectors. |
 | `camera-fov`, `camera-zoom` | `( value -- )` | Set perspective FOV or orthographic zoom. |
@@ -179,7 +220,13 @@ digits, while any eight-digit input preserves alpha in the result. See the
 | `anchor-custom` | `( x y z -- )` | Select a custom framing anchor. |
 | `frame-padding` | `( value -- )` | Set bounded framing padding. |
 
-The last camera or lighting word wins. Defaults are orbit-perspective, sun
+Up to eight point lights accumulate in `lighting.pointLights`. Each capture stores
+the lights added so far. Component transforms move their positions while range
+stays in world units. They illuminate surfaces with diffuse and specular light
+that fades to zero at the cutoff. Only the sun casts directional shadows.
+Lights have no mesh, part ID or effect on framing.
+
+The last setting wins for other camera and lighting words. Defaults are orbit-perspective, sun
 direction `[0,1,0]`, sun intensity `1`, white sky and ground fill, fill
 intensity `0.18`, white rim color, rim intensity `0`, and rim power `3`.
 Lighting settings are committed atomically with the model and are included in

@@ -47,12 +47,16 @@ struct Program {
 struct ComponentInstance {
     std::string name;
     Transform transform{};
+    std::vector<std::variant<double, std::string>> arguments;
 };
 
-using Value = std::variant<double, std::string, Part, ComponentInstance>;
+using Value = std::variant<double, std::string, Part, ComponentInstance, PointLight>;
 
 enum class BuiltinWordId {
     Primitive,
+    PointSource,
+    PointIntensity,
+    PointRange,
     Begin,
     Commit,
     Name,
@@ -103,6 +107,8 @@ enum class BuiltinWordId {
     OutlineWidth,
     ShadowOpacity,
     ShadowSoftness,
+    CastShadow,
+    Occlusion,
     PrimitiveParameter,
     MirrorX,
     MirrorY,
@@ -113,6 +119,7 @@ enum class BuiltinWordId {
     Metallic,
     Roughness,
     Specular,
+    Emission,
     BlendMode,
     CameraVector,
     CameraFov,
@@ -147,7 +154,7 @@ public:
     [[nodiscard]] const auto& words() const noexcept { return words_; }
 
 private:
-    const std::array<BuiltinWord, 100> words_{{
+    const std::array<BuiltinWord, 107> words_{{
         {"cube", "( -- part )", "Create a cube.", BuiltinWordId::Primitive, Primitive::Cube},
         {"wedge", "( -- part )", "Create a wedge.", BuiltinWordId::Primitive, Primitive::Wedge},
         {"cylinder", "( -- part )", "Create a cylinder.", BuiltinWordId::Primitive, Primitive::Cylinder},
@@ -158,6 +165,10 @@ private:
         {"capsule", "( -- part )", "Create a capsule.", BuiltinWordId::Primitive, Primitive::Capsule},
         {"pipe", "( -- part )", "Create a pipe ring.", BuiltinWordId::Primitive, Primitive::Pipe},
         {"rounded-box", "( -- part )", "Create a rounded box.", BuiltinWordId::Primitive, Primitive::RoundedBox},
+        {"beveled-cylinder", "( -- part )", "Create a centered cylinder with rounded rims.", BuiltinWordId::Primitive, Primitive::BeveledCylinder},
+        {"point-light", "( -- light )", "Create a local light.", BuiltinWordId::PointSource},
+        {"intensity", "( light number -- light )", "Set point light intensity from 0 to 16.", BuiltinWordId::PointIntensity},
+        {"range", "( light number -- light )", "Set point light range from 0.001 to 256.", BuiltinWordId::PointRange},
         {"begin", "( -- )", "Begin a model transaction.", BuiltinWordId::Begin},
         {"commit", "( -- )", "Commit a model transaction.", BuiltinWordId::Commit},
         {"name", "( part string -- part )", "Set the part name.", BuiltinWordId::Name},
@@ -213,14 +224,16 @@ private:
         {"shadow-color", "( color -- )", "Set the contact-shadow color.", BuiltinWordId::EffectColor},
         {"shadow-opacity", "( opacity -- )", "Set contact-shadow opacity from 0 to 1.", BuiltinWordId::ShadowOpacity},
         {"shadow-softness", "( softness -- )", "Set contact-shadow softness from 0 to 1.", BuiltinWordId::ShadowSoftness},
+        {"cast-shadow", "( strength -- )", "Set directional shadow strength from 0 to 1.", BuiltinWordId::CastShadow},
+        {"occlusion", "( strength -- )", "Set screen-space ambient occlusion from 0 to 1.", BuiltinWordId::Occlusion},
         {"sides", "( part integer -- part )", "Set a bounded polygon side count.", BuiltinWordId::PrimitiveParameter},
         {"rings", "( part integer -- part )", "Set a bounded ring count.", BuiltinWordId::PrimitiveParameter},
         {"segments", "( part integer -- part )", "Set a bounded segment count.", BuiltinWordId::PrimitiveParameter},
         {"top-radius", "( part number -- part )", "Set a cone top radius.", BuiltinWordId::PrimitiveParameter},
         {"major-radius", "( part number -- part )", "Set a torus or pipe major radius.", BuiltinWordId::PrimitiveParameter},
         {"tube-radius", "( part number -- part )", "Set a torus, pipe, or capsule tube radius.", BuiltinWordId::PrimitiveParameter},
-        {"corner-radius", "( part number -- part )", "Set a rounded-box corner radius.", BuiltinWordId::PrimitiveParameter},
-        {"bevel-segments", "( part integer -- part )", "Set rounded-box bevel segments.", BuiltinWordId::PrimitiveParameter},
+        {"corner-radius", "( part number -- part )", "Set the bevel radius relative to the shortest side.", BuiltinWordId::PrimitiveParameter},
+        {"bevel-segments", "( part integer -- part )", "Set the bevel subdivision count.", BuiltinWordId::PrimitiveParameter},
         {"mirror-x", "( part -- part )", "Mirror a part across local X.", BuiltinWordId::MirrorX},
         {"mirror-y", "( part -- part )", "Mirror a part across local Y.", BuiltinWordId::MirrorY},
         {"mirror-z", "( part -- part )", "Mirror a part across local Z.", BuiltinWordId::MirrorZ},
@@ -230,6 +243,7 @@ private:
         {"metallic", "( part number -- part )", "Set per-part metallic response from 0 to 1.", BuiltinWordId::Metallic},
         {"roughness", "( part number -- part )", "Set per-part roughness from 0 to 1.", BuiltinWordId::Roughness},
         {"specular", "( part number -- part )", "Set per-part specular response from 0 to 1.", BuiltinWordId::Specular},
+        {"emission", "( part number -- part )", "Set self-light and bloom from 0 to 1.", BuiltinWordId::Emission},
         {"opaque", "( part -- part )", "Use opaque depth-tested blending.", BuiltinWordId::BlendMode},
         {"cutout", "( part -- part )", "Use alpha cutout blending.", BuiltinWordId::BlendMode},
         {"alpha-blend", "( part -- part )", "Use sorted alpha blending.", BuiltinWordId::BlendMode},
@@ -753,6 +767,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     if (!result.language_version) result.language_version = current_language_version;
 
     std::unordered_map<std::string, Program> definitions;
+    std::unordered_map<std::string, std::vector<std::string>> parameters;
     std::unordered_map<std::string, std::pair<std::size_t, std::size_t>> definition_locations;
     std::unordered_set<std::string> component_names;
     std::vector<Token> program;
@@ -791,6 +806,35 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 return result;
             }
 
+            std::vector<std::string> signature;
+            if (i + 1 < token_list->size() && (*token_list)[i + 1].text == "{") {
+                if (!component_names.contains(name.text)) {
+                    fail((*token_list)[i + 1], "parameters require a component definition");
+                    return result;
+                }
+                bool closed_signature = false;
+                for (++i; ++i < token_list->size();) {
+                    const Token& parameter = (*token_list)[i];
+                    if (parameter.text == "}") { closed_signature = true; break; }
+                    if (parameter.kind != TokenKind::Word || parameter.text == "{" ||
+                        parameter.text == ";" || parameter.text == ":" ||
+                        parameter.text == "component" || parameter.text == "constant" ||
+                        parameter.text == "3dshit" || builtin_words().find(parameter.text) ||
+                        std::find(signature.begin(), signature.end(), parameter.text) != signature.end()) {
+                        fail(parameter, "invalid or duplicate component parameter '" + parameter.text + "'");
+                        return result;
+                    }
+                    if (signature.size() >= 16) {
+                        fail(parameter, "component parameter limit exceeded (16)");
+                        return result;
+                    }
+                    signature.push_back(parameter.text);
+                }
+                if (!closed_signature) {
+                    fail(name, "component parameter list is missing '}'");
+                    return result;
+                }
+            }
             std::vector<Token> body;
             bool closed = false;
             for (++i; i < token_list->size(); ++i) {
@@ -825,6 +869,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 definitions.emplace(name.text, std::move(*prepared));
             }
             definition_locations[name.text] = {name.line, name.column};
+            parameters[name.text] = std::move(signature);
         } else if (token.kind == TokenKind::Word && token.text == "component") {
             if (i + 1 >= token_list->size() ||
                 (*token_list)[i + 1].kind != TokenKind::Word) {
@@ -851,6 +896,19 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
             if (location != nullptr) {
                 fail(*location, "component '" + component_name + "' has no definition");
             }
+            return result;
+        }
+    }
+    std::vector<std::string> signature_names;
+    signature_names.reserve(parameters.size());
+    for (const auto& entry : parameters) signature_names.push_back(entry.first);
+    std::sort(signature_names.begin(), signature_names.end());
+    for (const std::string& component_name : signature_names) {
+        for (const std::string& parameter : parameters.at(component_name)) {
+            if (!definitions.contains(parameter)) continue;
+            const auto [line, column] = definition_locations.at(component_name);
+            fail(Token{TokenKind::Word, component_name, 0.0, line, column, 0, 0},
+                 "component parameter '" + parameter + "' conflicts with a definition");
             return result;
         }
     }
@@ -887,7 +945,9 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         return &stack.back();
     };
     auto pop_vec3 = [&](const Token& token, Vec3& value) {
-        if (stack.size() < 4 || !is_construct(stack[stack.size() - 4]) ||
+        if (stack.size() < 4 ||
+            (!is_construct(stack[stack.size() - 4]) &&
+             !std::holds_alternative<PointLight>(stack[stack.size() - 4])) ||
             !std::holds_alternative<double>(stack[stack.size() - 3]) ||
             !std::holds_alternative<double>(stack[stack.size() - 2]) ||
             !std::holds_alternative<double>(stack[stack.size() - 1])) {
@@ -903,20 +963,61 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
 
     auto compose_transform = [](const Transform& parent, const Transform& child) {
         Transform result = child;
+        constexpr double radians = 3.14159265358979323846 / 180.0;
+        // Match the renderer's X, Y, Z local Euler order. Rotate the child
+        // origin around the component pivot after the component scale.
+        double x = (child.position.x + child.pivot.x - parent.pivot.x) * parent.scale.x;
+        double y = (child.position.y + child.pivot.y - parent.pivot.y) * parent.scale.y;
+        double z = (child.position.z + child.pivot.z - parent.pivot.z) * parent.scale.z;
+        const double ax = parent.rotation.x * radians;
+        const double ay = parent.rotation.y * radians;
+        const double az = parent.rotation.z * radians;
+        const double yx = y * std::cos(ax) - z * std::sin(ax);
+        z = y * std::sin(ax) + z * std::cos(ax);
+        y = yx;
+        const double xx = x * std::cos(ay) + z * std::sin(ay);
+        z = -x * std::sin(ay) + z * std::cos(ay);
+        x = xx;
+        const double xy = x * std::cos(az) - y * std::sin(az);
+        y = x * std::sin(az) + y * std::cos(az);
+        x = xy;
         result.position = {
-            parent.position.x + child.position.x * parent.scale.x,
-            parent.position.y + child.position.y * parent.scale.y,
-            parent.position.z + child.position.z * parent.scale.z};
-        result.rotation = {parent.rotation.x + child.rotation.x,
-                           parent.rotation.y + child.rotation.y,
-                           parent.rotation.z + child.rotation.z};
+            static_cast<float>(parent.position.x + parent.pivot.x + x - child.pivot.x),
+            static_cast<float>(parent.position.y + parent.pivot.y + y - child.pivot.y),
+            static_cast<float>(parent.position.z + parent.pivot.z + z - child.pivot.z)};
+        const float x_sign = parent.scale.y * parent.scale.z < 0.0F ? -1.0F : 1.0F;
+        const float y_sign = parent.scale.x * parent.scale.z < 0.0F ? -1.0F : 1.0F;
+        const float z_sign = parent.scale.x * parent.scale.y < 0.0F ? -1.0F : 1.0F;
+        result.rotation = {parent.rotation.x + child.rotation.x * x_sign,
+                           parent.rotation.y + child.rotation.y * y_sign,
+                           parent.rotation.z + child.rotation.z * z_sign};
         result.scale = {parent.scale.x * child.scale.x,
                         parent.scale.y * child.scale.y,
                         parent.scale.z * child.scale.z};
-        result.pivot = {parent.pivot.x + child.pivot.x,
-                        parent.pivot.y + child.pivot.y,
-                        parent.pivot.z + child.pivot.z};
+        result.pivot = child.pivot;
         return result;
+    };
+    auto composable_transform = [](const Transform& parent, const Transform& child) {
+        const bool child_rotates = child.rotation.x != 0.0F ||
+            child.rotation.y != 0.0F || child.rotation.z != 0.0F;
+        const bool uniform_parent = std::fabs(parent.scale.x) == std::fabs(parent.scale.y) &&
+            std::fabs(parent.scale.y) == std::fabs(parent.scale.z);
+        if (child_rotates && !uniform_parent) return false;
+        const bool parent_rotates = parent.rotation.x != 0.0F ||
+            parent.rotation.y != 0.0F || parent.rotation.z != 0.0F;
+        if (parent_rotates && child_rotates) {
+            const int parent_axis = parent.rotation.x != 0.0F ? 1 :
+                parent.rotation.y != 0.0F ? 2 : 3;
+            const int child_axis = child.rotation.x != 0.0F ? 1 :
+                child.rotation.y != 0.0F ? 2 : 3;
+            const int parent_count = (parent.rotation.x != 0.0F) +
+                (parent.rotation.y != 0.0F) + (parent.rotation.z != 0.0F);
+            const int child_count = (child.rotation.x != 0.0F) +
+                (child.rotation.y != 0.0F) + (child.rotation.z != 0.0F);
+            if (parent_count != 1 || child_count != 1 || parent_axis != child_axis)
+                return false;
+        }
+        return true;
     };
     auto pop_number_vec3 = [&](const Token& token, Vec3& value) {
         if (stack.size() < 3 ||
@@ -984,6 +1085,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
         const float converted = static_cast<float>(value);
         if (material_word == BuiltinWordId::Metallic) style.metallic = converted;
         else if (material_word == BuiltinWordId::Roughness) style.roughness = converted;
+        else if (material_word == BuiltinWordId::Emission) style.emission = converted;
         else style.specular = converted;
         part->material_override = style;
         return true;
@@ -1016,6 +1118,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
     std::size_t instruction_count = 0;
     std::vector<std::size_t> loop_indices;
     std::vector<Transform> component_transforms;
+    std::vector<std::unordered_map<std::string, ConstantValue>> local_scopes;
     std::function<bool(const Program&, std::size_t, std::size_t, std::size_t)>
         execute;
     execute = [&](const Program& program_to_run, std::size_t begin_index,
@@ -1031,8 +1134,28 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 stack.emplace_back(token.number);
             } else if (token.kind == TokenKind::String) {
                 stack.emplace_back(token.text);
+            } else if (!local_scopes.empty() && local_scopes.back().contains(token.text)) {
+                const auto& value = local_scopes.back().at(token.text);
+                if (std::holds_alternative<double>(value)) stack.emplace_back(std::get<double>(value));
+                else stack.emplace_back(std::get<std::string>(value));
             } else if (component_names.contains(token.text)) {
-                stack.emplace_back(ComponentInstance{token.text, {}});
+                const auto& signature = parameters.at(token.text);
+                if (stack.size() < signature.size()) {
+                    return fail(token, "component '" + token.text + "' expects " +
+                        std::to_string(signature.size()) + " arguments");
+                }
+                ComponentInstance instance{token.text, {}, {}};
+                const std::size_t first = stack.size() - signature.size();
+                for (std::size_t argument = first; argument < stack.size(); ++argument) {
+                    if (std::holds_alternative<double>(stack[argument]))
+                        instance.arguments.emplace_back(std::get<double>(stack[argument]));
+                    else if (std::holds_alternative<std::string>(stack[argument]))
+                        instance.arguments.emplace_back(std::get<std::string>(stack[argument]));
+                    else return fail(token, "component '" + token.text +
+                        "' expects numeric or string arguments");
+                }
+                stack.erase(stack.begin() + static_cast<std::ptrdiff_t>(first), stack.end());
+                stack.emplace_back(std::move(instance));
             } else if (const auto definition = definitions.find(token.text);
                        definition != definitions.end()) {
                 if (call_depth >= limits_.max_call_depth) {
@@ -1052,6 +1175,30 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 if (!word) return fail(token, "unknown word '" + token.text + "'");
 
                 switch (word->id) {
+                case BuiltinWordId::PointSource:
+                    stack.emplace_back(PointLight{});
+                    break;
+                case BuiltinWordId::PointIntensity:
+                case BuiltinWordId::PointRange: {
+                    if (stack.size() < 2 ||
+                        !std::holds_alternative<PointLight>(stack[stack.size() - 2]) ||
+                        !std::holds_alternative<double>(stack.back())) {
+                        return fail(token, "'" + token.text + "' expects: point-light number");
+                    }
+                    const auto value = std::get<double>(stack.back());
+                    stack.pop_back();
+                    auto& light = std::get<PointLight>(stack.back());
+                    if (word->id == BuiltinWordId::PointRange) {
+                        if (!(value >= 0.001 && value <= 256.0))
+                            return fail(token, "'range' expects a number in [0.001,256]");
+                        light.range = static_cast<float>(value);
+                    } else {
+                        if (!(value >= 0.0 && value <= 16.0))
+                            return fail(token, "'intensity' expects a number in [0,16]");
+                        light.intensity = static_cast<float>(value);
+                    }
+                    break;
+                }
                 case BuiltinWordId::Primitive: {
                     Part part{0, word->primitive};
                     part.parameters = primitive_default_parameters(word->primitive);
@@ -1080,6 +1227,12 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 case BuiltinWordId::Pivot: {
                     Vec3 value;
                     if (!pop_vec3(token, value)) return false;
+                    if (auto* light = std::get_if<PointLight>(&stack.back())) {
+                        if (word->id != BuiltinWordId::Position)
+                            return fail(token, "'" + token.text + "' does not apply to point-light");
+                        light->position = value;
+                        break;
+                    }
                     Value* target = require_target(token);
                     if (!target) return false;
                     Transform* transform = nullptr;
@@ -1094,24 +1247,33 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     else transform->pivot = value;
                     break;
                 }
-                case BuiltinWordId::Color:
+                case BuiltinWordId::Color: {
+                    Color color;
                     if (stack.size() >= 2 &&
-                        std::holds_alternative<Part>(stack[stack.size() - 2]) &&
+                        (std::holds_alternative<Part>(stack[stack.size() - 2]) ||
+                         std::holds_alternative<PointLight>(stack[stack.size() - 2])) &&
                         std::holds_alternative<std::string>(stack.back())) {
-                        auto color = parse_hex_color(std::get<std::string>(stack.back()));
-                        if (!color) {
-                            return fail(token, "color string must be #RRGGBB or #RRGGBBAA");
-                        }
-                        std::get<Part>(stack[stack.size() - 2]).color = *color;
+                        const auto parsed = parse_hex_color(std::get<std::string>(stack.back()));
+                        if (!parsed) return fail(token, "color string must be #RRGGBB or #RRGGBBAA");
+                        color = *parsed;
                         stack.pop_back();
                     } else {
                         Vec3 rgb;
                         if (!pop_vec3(token, rgb)) return false;
+                        color = {rgb.x, rgb.y, rgb.z, 1.0F};
+                    }
+                    if (auto* light = std::get_if<PointLight>(&stack.back())) {
+                        const auto valid = [](float c) { return c >= 0 && c <= 1; };
+                        if (!valid(color.r) || !valid(color.g) || !valid(color.b))
+                            return fail(token, "point-light color channels must be in [0,1]");
+                        light->color = color;
+                    } else {
                         Part* part = require_part(token);
                         if (!part) return false;
-                        part->color = {rgb.x, rgb.y, rgb.z, 1.0F};
+                        part->color = color;
                     }
                     break;
+                }
                 case BuiltinWordId::MixColor: {
                     if (stack.size() < 3 ||
                         !std::holds_alternative<std::string>(stack[stack.size() - 3]) ||
@@ -1176,6 +1338,25 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     break;
                 }
                 case BuiltinWordId::Add: {
+                    if (!stack.empty() && std::holds_alternative<PointLight>(stack.back())) {
+                        if (candidate_lighting.point_lights.size() >= max_point_lights)
+                            return fail(token, "point-light limit exceeded (" +
+                                std::to_string(max_point_lights) + ")");
+                        auto light = std::get<PointLight>(stack.back());
+                        stack.pop_back();
+                        // Apply parents inside out. Range is always in world units.
+                        Transform local{};
+                        local.position = light.position;
+                        for (auto it = component_transforms.rbegin();
+                             it != component_transforms.rend(); ++it)
+                            local = compose_transform(*it, local);
+                        light.position = local.position;
+                        if (!std::isfinite(light.position.x) || !std::isfinite(light.position.y) ||
+                            !std::isfinite(light.position.z))
+                            return fail(token, "point-light position must be finite");
+                        candidate_lighting.point_lights.push_back(light);
+                        break;
+                    }
                     if (stack.empty() || !is_construct(stack.back())) {
                         return fail(token, "'add' requires an unfinished part or component");
                     }
@@ -1188,11 +1369,19 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                             return fail(token, "component '" + instance.name + "' has no definition");
                         }
                         const std::size_t stack_size_before = stack.size();
+                        if (call_depth >= limits_.max_call_depth)
+                            return fail(token, "call depth limit exceeded");
+                        std::unordered_map<std::string, ConstantValue> scope;
+                        const auto& signature = parameters.at(instance.name);
+                        for (std::size_t argument = 0; argument < signature.size(); ++argument)
+                            scope.emplace(signature[argument], instance.arguments[argument]);
+                        local_scopes.push_back(std::move(scope));
                         component_transforms.push_back(instance.transform);
                         const bool expanded = execute(definition->second, 0,
                                                       definition->second.tokens.size(),
                                                       call_depth + 1);
                         component_transforms.pop_back();
+                        local_scopes.pop_back();
                         if (!expanded) return false;
                         if (stack.size() != stack_size_before) {
                             return fail(token, "component leaves values on the stack");
@@ -1207,8 +1396,12 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     if (!component_transforms.empty()) {
                         Transform combined{};
                         for (const Transform& parent : component_transforms) {
+                            if (!composable_transform(combined, parent))
+                                return fail(token, "component transforms require a representable rotation and scale");
                             combined = compose_transform(combined, parent);
                         }
+                        if (!composable_transform(combined, part.transform))
+                            return fail(token, "component transforms require a representable rotation and scale");
                         part.transform = compose_transform(combined, part.transform);
                     }
                     part.group_path = group_path;
@@ -1221,6 +1414,30 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     if (!pop_part_number(token, value)) return false;
                     Part* part = require_part(token);
                     if (!part) return false;
+                    const Primitive primitive = part->primitive;
+                    const std::string_view parameter = word->name;
+                    const bool supported =
+                        ((parameter == "corner-radius" || parameter == "bevel-segments") &&
+                         (primitive == Primitive::RoundedBox || primitive == Primitive::BeveledCylinder)) ||
+                        (parameter == "sides" &&
+                         (primitive == Primitive::Cylinder || primitive == Primitive::BeveledCylinder ||
+                          primitive == Primitive::Cone ||
+                          primitive == Primitive::Torus || primitive == Primitive::Pipe ||
+                          primitive == Primitive::Capsule)) ||
+                        (parameter == "rings" &&
+                         (primitive == Primitive::Sphere || primitive == Primitive::Torus ||
+                          primitive == Primitive::Pipe)) ||
+                        (parameter == "segments" && primitive == Primitive::Sphere) ||
+                        (parameter == "top-radius" && primitive == Primitive::Cone) ||
+                        (parameter == "major-radius" &&
+                         (primitive == Primitive::Torus || primitive == Primitive::Pipe)) ||
+                        (parameter == "tube-radius" &&
+                         (primitive == Primitive::Torus || primitive == Primitive::Pipe ||
+                          primitive == Primitive::Capsule));
+                    if (!supported) {
+                        return fail(token, "'" + std::string(parameter) +
+                            "' has no effect on " + std::string(primitive_name(primitive)));
+                    }
                     std::size_t integer = 0;
                     if (word->name == "sides" || word->name == "rings" ||
                         word->name == "segments") {
@@ -1237,7 +1454,13 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                         part->parameters.bevel_segments = integer;
                     } else {
                         float radius = 0.0F;
+                        if (parameter == "corner-radius" && !(value > 0.0 && value <= 0.5))
+                            return fail(token, "'corner-radius' expects a radius in (0,0.5]");
                         if (!bounded_radius(token, value, "a radius", radius)) return false;
+                        if (radius == 0.0F && parameter != "top-radius") {
+                            return fail(token, "'" + std::string(parameter) +
+                                "' requires a positive radius");
+                        }
                         if (word->name == "top-radius") part->parameters.top_radius = radius;
                         else if (word->name == "major-radius") part->parameters.major_radius = radius;
                         else if (word->name == "tube-radius") part->parameters.tube_radius = radius;
@@ -1350,6 +1573,7 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                 }
                 case BuiltinWordId::Metallic:
                 case BuiltinWordId::Roughness:
+                case BuiltinWordId::Emission:
                 case BuiltinWordId::Specular:
                     if (!set_part_material_value(token, word->id)) return false;
                     break;
@@ -1538,7 +1762,13 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                             std::string(described->stack_effect) + " " +
                             std::string(described->description));
                     } else if (definitions.contains(name)) {
-                        result.output.push_back(name + " ( user-defined )");
+                        std::string description = name + " ( user-defined";
+                        if (component_names.contains(name)) {
+                            description += " component";
+                            for (const auto& parameter : parameters.at(name))
+                                description += " " + parameter;
+                        }
+                        result.output.push_back(description + " )");
                     } else if (const auto constant = constants.find(name);
                                constant != constants.end()) {
                         result.output.push_back(name +
@@ -1759,6 +1989,8 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     }
                     break;
                 case BuiltinWordId::ShadowOpacity:
+                case BuiltinWordId::Occlusion:
+                case BuiltinWordId::CastShadow:
                 case BuiltinWordId::ShadowSoftness: {
                     if (stack.empty() || !std::holds_alternative<double>(stack.back())) {
                         return fail(token, "'" + token.text + "' expects a number in [0,1]");
@@ -1769,6 +2001,10 @@ EvaluationResult Interpreter::evaluate(std::string_view source, ModelDocument& o
                     }
                     if (word->id == BuiltinWordId::ShadowOpacity) {
                         candidate_effects.shadow_opacity = static_cast<float>(value);
+                    } else if (word->id == BuiltinWordId::CastShadow) {
+                        candidate_effects.cast_shadow = static_cast<float>(value);
+                    } else if (word->id == BuiltinWordId::Occlusion) {
+                        candidate_effects.occlusion = static_cast<float>(value);
                     } else {
                         candidate_effects.shadow_softness = static_cast<float>(value);
                     }

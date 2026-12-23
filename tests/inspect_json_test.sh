@@ -67,7 +67,8 @@ cat >"$explicit_fixture" <<'EOF'
 "#40302080" shadow-color
 0.65 shadow-opacity
 0.75 shadow-softness
-cube add
+point-light 1 2 3 position 1 0 0 color 2 intensity 0.5 range add
+beveled-cylinder add
 EOF
 "$binary" inspect "$explicit_fixture" --json >"$output"
 grep -F '"ok":true' "$output" >/dev/null
@@ -78,6 +79,8 @@ grep -F '"groundColor":[0.250980407,0.125490203,0.0627451017,1]' "$output" >/dev
 grep -F '"fillIntensity":0.349999994' "$output" >/dev/null
 grep -F '"rimColor":[1,0.752941191,0.501960814,1]' "$output" >/dev/null
 grep -F '"rimIntensity":0.400000006' "$output" >/dev/null
+grep -F '"pointLights":[{"position":[1,2,3],"color":[1,0,0,1],"intensity":2,"range":0.5}]' "$output" >/dev/null
+grep -F '"primitive":"beveled-cylinder"' "$output" >/dev/null
 grep -F '"rimPower":5' "$output" >/dev/null
 grep -F '"effects":{"outlineColor":[0.0627451017,0.125490203,0.188235298,1]' "$output" >/dev/null
 grep -F '"outlineWidth":0.0799999982' "$output" >/dev/null

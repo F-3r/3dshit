@@ -54,6 +54,17 @@ enum class ViewportCameraMode {
 // independent of raylib. The direction points from a surface toward the sun
 // and is normalized by the interpreter. The default is the exactly normalized
 // overhead direction, which keeps files without lighting words deterministic.
+inline constexpr std::size_t max_point_lights = 8;
+
+struct PointLight {
+    Vec3 position{};
+    Color color{};
+    float intensity{1.0F};
+    float range{1.0F};
+
+    friend bool operator==(const PointLight&, const PointLight&) = default;
+};
+
 struct ViewportLighting {
     Vec3 direction{0.0F, 1.0F, 0.0F};
     float intensity{1.0F};
@@ -63,11 +74,12 @@ struct ViewportLighting {
     Color rim_color{};
     float rim_intensity{0.0F};
     float rim_power{3.0F};
+    std::vector<PointLight> point_lights;
 
     friend bool operator==(const ViewportLighting&, const ViewportLighting&) = default;
 };
 
-// Optional shared renderer passes. Defaults disable both passes exactly so
+// Optional shared renderer passes. Defaults disable the passes exactly so
 // existing files retain their previous output.
 struct ViewportEffects {
     Color outline_color{0.0F, 0.0F, 0.0F, 1.0F};
@@ -75,6 +87,8 @@ struct ViewportEffects {
     Color shadow_color{0.0F, 0.0F, 0.0F, 1.0F};
     float shadow_opacity{0.0F};
     float shadow_softness{0.5F};
+    float cast_shadow{0.0F};
+    float occlusion{0.0F};
 
     friend bool operator==(const ViewportEffects&, const ViewportEffects&) = default;
 };

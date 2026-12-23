@@ -70,7 +70,9 @@ void write_material_style(std::ostream& output,
     output << "{\"metallic\":" << material.metallic
            << ",\"roughness\":" << material.roughness
            << ",\"specular\":" << material.specular
-           << ",\"opacity\":" << material.opacity << '}';
+           << ",\"opacity\":" << material.opacity;
+    if (material.emission > 0.0F) output << ",\"emission\":" << material.emission;
+    output << '}';
 }
 
 void write_primitive_parameters(std::ostream& output,
@@ -148,7 +150,19 @@ void write_json_result(const threedshit::EvaluationResult& result,
                   << result.lighting->fill_intensity << ",\"rimColor\":";
         write_color(std::cout, result.lighting->rim_color);
         std::cout << ",\"rimIntensity\":" << result.lighting->rim_intensity
-                  << ",\"rimPower\":" << result.lighting->rim_power << '}';
+                  << ",\"rimPower\":" << result.lighting->rim_power;
+        std::cout << ",\"pointLights\":[";
+        for (std::size_t i = 0; i < result.lighting->point_lights.size(); ++i) {
+            const auto& light = result.lighting->point_lights[i];
+            if (i) std::cout << ',';
+            std::cout << "{\"position\":";
+            write_vec3(std::cout, light.position);
+            std::cout << ",\"color\":";
+            write_color(std::cout, light.color);
+            std::cout << ",\"intensity\":" << light.intensity
+                      << ",\"range\":" << light.range << '}';
+        }
+        std::cout << "]}";
     } else {
         std::cout << "null";
     }
@@ -174,6 +188,8 @@ void write_json_result(const threedshit::EvaluationResult& result,
         write_color(std::cout, result.effects->shadow_color);
         std::cout << ",\"shadowOpacity\":" << result.effects->shadow_opacity
                   << ",\"shadowSoftness\":" << result.effects->shadow_softness
+                  << ",\"castShadow\":" << result.effects->cast_shadow
+                  << ",\"occlusion\":" << result.effects->occlusion
                   << '}';
     } else {
         std::cout << "null";

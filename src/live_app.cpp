@@ -77,6 +77,73 @@ uniform float materialMetallic;
 uniform float materialRoughness;
 uniform float materialSpecular;
 uniform float flatColorEnabled;
+uniform float emission;
+uniform int pointCount;
+uniform vec4 pointPositionRange[8];
+uniform vec4 pointColorIntensity[8];
+uniform int renderPass;
+uniform sampler2D shadowMap;
+uniform mat4 lightVP;
+uniform float castShadow;
+uniform float shadowSpan;
+
+uniform sampler2D cameraDepth;
+uniform mat4 cameraVP;
+uniform mat4 inverseVP;
+uniform float occlusion;
+uniform float bevelFacet;
+
+float unpackDepth(vec3 d) {
+    return dot(d, vec3(1.0, 1.0/255.0, 1.0/65025.0));
+}
+
+// Integrate nearby visible surfaces above the receiving tangent plane.
+// A fixed spiral keeps the result stable between frames and captures.
+float ambientVisibility(vec3 normal) {
+    if (occlusion <= 0.0) return 1.0;
+    vec4 clip = cameraVP * vec4(fragWorldPosition, 1.0);
+    vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+    vec2 size = vec2(textureSize(cameraDepth, 0));
+    // Rotate the kernel on a fixed four-pixel lattice to break up bands.
+    float angle = mod(dot(mod(floor(gl_FragCoord.xy), 4.0), vec2(5.0, 3.0)), 7.0);
+    vec2 direction = vec2(cos(angle), sin(angle));
+    float sum = 0.0;
+    float radius = 0.04 * size.y;
+    for (int i = 0; i < 48; i++) {
+        float t = (float(i) + 0.5) / 48.0;
+        direction = mat2(-0.73737, 0.67549, -0.67549, -0.73737) * direction;
+        vec2 q = (floor(uv * size + direction * (1.0 + radius * t*t)) + 0.5) / size;
+        if (any(lessThan(q, vec2(0))) || any(greaterThan(q, vec2(1)))) continue;
+        float z = unpackDepth(texture(cameraDepth, q).rgb);
+        if (z >= 1.0) continue;
+        vec4 other = inverseVP * vec4(vec3(q, z) * 2.0 - 1.0, 1.0);
+        vec3 delta = other.xyz / other.w - fragWorldPosition;
+        float distance = max(length(delta), 0.00001);
+        float cosAngle = max(0.0, dot(normal, delta) / distance - 0.055);
+        sum += cosAngle * (1.0 - smoothstep(0.025, 0.10, distance / clip.w *
+                      length(vec3(cameraVP[0].y, cameraVP[1].y, cameraVP[2].y)) * 0.5));
+    }
+    return exp(-occlusion * sum * 0.102);
+}
+
+float visibility(vec3 normal, vec3 light) {
+    if (castShadow <= 0.0) return 1.0;
+    float slope = 1.0 - max(dot(normal, light), 0.0);
+    float texel = 1.0 / float(textureSize(shadowMap, 0).x);
+    vec3 offset = (normal * (1.4 + 2.4 * slope) + light * 0.45) * shadowSpan * texel;
+    vec3 p = (lightVP * vec4(fragWorldPosition + offset, 1.0)).xyz * 0.5 + 0.5;
+    if (any(lessThan(p, vec3(0))) || any(greaterThan(p, vec3(1)))) return 1.0;
+    float blocked = 0.0;
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) {
+            vec3 packedDepth = texture(shadowMap, p.xy + vec2(x,y) * texel).rgb;
+            float depth = unpackDepth(packedDepth);
+            blocked += step(depth, p.z);
+        }
+    }
+    return 1.0 - castShadow * blocked / 25.0;
+}
+
 
 out vec4 finalColor;
 
@@ -97,12 +164,24 @@ vec3 linearToSrgb(vec3 linearColor) {
 
 void main() {
     vec4 encodedAlbedo = texture(texture0, fragTexCoord) * colDiffuse;
+    if (renderPass == 1) {
+        // Store window depth in RGB8 without requiring a depth sampler.
+        vec3 d = fract(gl_FragCoord.z * vec3(1.0, 255.0, 65025.0));
+        finalColor = vec4(d - vec3(d.yz, 0.0) / 255.0, 1.0);
+        return;
+    }
+    if (renderPass == 2) {
+        finalColor = vec4(emission * encodedAlbedo.rgb, 1.0);
+        return;
+    }
     if (flatColorEnabled > 0.5) {
         finalColor = encodedAlbedo;
         return;
     }
     vec3 albedo = srgbToLinear(encodedAlbedo.rgb);
     vec3 normal = normalize(fragWorldNormal);
+    vec3 geometric = normalize(cross(dFdx(fragWorldPosition), dFdy(fragWorldPosition)));
+    normal = normalize(mix(normal, geometric, bevelFacet));
     vec3 light = normalize(lightDirection);
     vec3 view = normalize(viewPosition - fragWorldPosition);
     vec3 halfVector = normalize(light + view);
@@ -124,6 +203,35 @@ void main() {
                          diffuse * clamp(lightIntensity, 0.0, 1.0) * 0.82) +
                specularColor * specular * clamp(lightIntensity, 0.0, 1.0) +
                albedo * srgbToLinear(rimColor) * rim;
+    // Carry a narrow highlight across the crest of faceted bevels.
+    // The smooth normal changes along the arc, the face normal stays fixed.
+    float crest = smoothstep(0.984, 0.999, dot(geometric, normalize(fragWorldNormal)));
+    float curved = smoothstep(0.0001, 0.002, length(fwidth(fragWorldNormal)));
+    lit += bevelFacet * curved * crest * diffuse * specularColor *
+           materialSpecular * lightIntensity * (1.0 - roughness);
+    float sun = visibility(geometric, light);
+    lit *= ambientVisibility(geometric);
+    lit *= mix(vec3(0.28, 0.30, 0.36), vec3(1.0), sun);
+    // Local illumination is independent of the directional shadow map.
+    // A finite core prevents hot pixels near a source, and the squared
+    // cutoff brings both intensity and slope to zero at the range limit.
+    for (int i = 0; i < pointCount; ++i) {
+        vec3 delta = pointPositionRange[i].xyz - fragWorldPosition;
+        float range = pointPositionRange[i].w;
+        float d2 = dot(delta, delta);
+        if (d2 >= range * range || d2 < 1e-12) continue;
+        vec3 incoming = delta * inversesqrt(d2);
+        float facing = max(dot(normal, incoming), 0.0);
+        if (facing <= 0.0) continue;
+        float ratio = d2 / (range * range);
+        float attenuation = (1.0 - ratio) * (1.0 - ratio) / (1.0 + 8.0 * ratio);
+        vec4 source = pointColorIntensity[i];
+        vec3 radiance = srgbToLinear(source.rgb) * source.a * attenuation;
+        vec3 halfway = normalize(incoming + view);
+        float highlight = pow(max(dot(normal, halfway), 0.0), shininess);
+        lit += radiance * facing * (albedo + specularColor * materialSpecular * highlight);
+    }
+    lit = mix(lit, albedo * 1.55, emission);
     finalColor = vec4(linearToSrgb(lit), encodedAlbedo.a);
 }
 )GLSL";
@@ -133,6 +241,150 @@ void main() {
         return static_cast<unsigned char>(std::clamp(value, 0.0F, 1.0F) * 255.0F + 0.5F);
     };
     return {channel(color.r), channel(color.g), channel(color.b), channel(color.a)};
+}
+
+// Separable Gaussian on a reduced-resolution, depth-tested emission mask.
+constexpr char kBloomShader[] = R"GLSL(
+#version 330
+in vec2 fragTexCoord;
+uniform sampler2D texture0;
+uniform vec2 strideUV;
+out vec4 finalColor;
+void main() {
+    vec3 sum = vec3(0);
+    float total = 0;
+    for (int i = -16; i <= 16; ++i) {
+        float w = exp(-float(i*i)/72.0);
+        sum += w * texture(texture0, fragTexCoord + float(i) * strideUV).rgb;
+        total += w;
+    }
+    vec3 glow = sum / total;
+    if (strideUV.y > 0.0) glow = min(glow * 1.4, vec3(1.0));
+    finalColor = vec4(glow, max(glow.r, max(glow.g, glow.b)));
+}
+)GLSL";
+
+// Sweep a sphere over an inset box. Radius is a fraction of the shortest
+// side, so long, thin parts retain circular fillets after model scaling.
+Vec3 bevel_radii(Vec3 scale, float fraction) {
+    const float x = std::abs(scale.x), y = std::abs(scale.y), z = std::abs(scale.z);
+    const float radius = std::min({x, y, z}) * fraction;
+    if (radius <= 0) return {};
+    return {radius / x, radius / y, radius / z};
+}
+
+Mesh make_rounded_box(Vec3 radius, int steps) {
+    Mesh mesh{};
+    const int cells = 2 * steps + 1;
+    mesh.triangleCount = 12 * cells * cells;
+    mesh.vertexCount = 3 * mesh.triangleCount;
+    mesh.vertices = static_cast<float*>(MemAlloc(mesh.vertexCount * 3 * sizeof(float)));
+    mesh.normals = static_cast<float*>(MemAlloc(mesh.vertexCount * 3 * sizeof(float)));
+    mesh.texcoords = static_cast<float*>(MemAlloc(mesh.vertexCount * 2 * sizeof(float)));
+    if (!mesh.vertices || !mesh.normals || !mesh.texcoords) {
+        UnloadMesh(mesh);
+        return {};
+    }
+    const float r[] = {radius.x, radius.y, radius.z};
+    int index = 0;
+    for (int axis = 0; axis < 3; ++axis) {
+        for (int sign : {-1, 1}) {
+            const int u = (axis + (sign > 0 ? 1 : 2)) % 3;
+            const int v = (axis + (sign > 0 ? 2 : 1)) % 3;
+            auto vertex = [&](int i, int j) {
+                // The middle cell spans the flat face. Adjacent patches
+                // have identical boundary normals, even at the corners.
+                int grid[3]{};
+                grid[axis] = sign < 0 ? 0 : cells;
+                grid[u] = i;
+                grid[v] = j;
+                float n[3]{};
+                float length2 = 0;
+                for (int k = 0; k < 3; ++k) {
+                    n[k] = static_cast<float>(grid[k] - steps - (grid[k] > steps));
+                    length2 += n[k] * n[k];
+                }
+                const float length = std::sqrt(length2);
+                for (int k = 0; k < 3; ++k) {
+                    const float inset = (grid[k] > steps ? 1 : -1) * (0.5F - r[k]);
+                    mesh.vertices[3 * index + k] = inset + r[k] * n[k] / length;
+                    // Inverse transpose in the vertex shader cancels this scale.
+                    mesh.normals[3 * index + k] = n[k] / std::max(r[k], 1e-12F);
+                }
+                mesh.texcoords[index * 2] = static_cast<float>(i) / cells;
+                mesh.texcoords[index * 2 + 1] = static_cast<float>(j) / cells;
+                ++index;
+            };
+            for (int i = 0; i < cells; ++i) {
+                for (int j = 0; j < cells; ++j) {
+                    vertex(i, j); vertex(i + 1, j); vertex(i + 1, j + 1);
+                    vertex(i, j); vertex(i + 1, j + 1); vertex(i, j + 1);
+                }
+            }
+        }
+    }
+    UploadMesh(&mesh, false);
+    return mesh;
+}
+
+// Revolve the two quarter-circle shoulders and the straight barrel about Y.
+// The same mesh is used for picking, the depth passes and surface shading.
+Mesh make_beveled_cylinder(Vec3 r, int steps, int sides) {
+    Mesh mesh{};
+    mesh.triangleCount = sides * (4 * steps + 4);
+    mesh.vertexCount = mesh.triangleCount * 3;
+    mesh.vertices = static_cast<float*>(MemAlloc(mesh.vertexCount * 3 * sizeof(float)));
+    mesh.normals = static_cast<float*>(MemAlloc(mesh.vertexCount * 3 * sizeof(float)));
+    mesh.texcoords = static_cast<float*>(MemAlloc(mesh.vertexCount * 2 * sizeof(float)));
+    if (!mesh.vertices || !mesh.normals || !mesh.texcoords) {
+        UnloadMesh(mesh);
+        return {};
+    }
+    struct Sample { ::Vector3 p, n; };
+    int index = 0;
+    auto emit = [&](Sample vertex) {
+        const auto [x, y, z] = vertex.p;
+        const auto [nx, ny, nz] = vertex.n;
+        mesh.vertices[3 * index] = x;
+        mesh.vertices[3 * index + 1] = y;
+        mesh.vertices[3 * index + 2] = z;
+        mesh.normals[3 * index] = nx;
+        mesh.normals[3 * index + 1] = ny;
+        mesh.normals[3 * index + 2] = nz;
+        mesh.texcoords[2 * index] = x + 0.5F;
+        mesh.texcoords[2 * index + 1] = y + 0.5F;
+        ++index;
+    };
+    const auto sample = [&](int side, int row) -> Sample {
+        const float angle = 2.0F * PI * (side % sides) / sides;
+        const float x = std::cos(angle), z = std::sin(angle);
+        const bool top = row > steps;
+        const int arc = top ? row - steps - 1 : steps - row;
+        const float t = 0.5F * PI * arc / steps;
+        const float radial = arc == steps ? 0.0F : std::cos(t);
+        const float vertical = std::sin(t);
+        const float sign = top ? 1.0F : -1.0F;
+        return {{x * (0.5F - r.x * (1 - radial)),
+                 sign * (0.5F - r.y * (1 - vertical)),
+                 z * (0.5F - r.z * (1 - radial))},
+                {x * radial / std::max(r.x, 1e-12F),
+                 sign * vertical / std::max(r.y, 1e-12F),
+                 z * radial / std::max(r.z, 1e-12F)}};
+    };
+    for (int i = 0; i < sides; ++i) {
+        Sample a = sample(i, 0), b = sample(i + 1, 0);
+        emit({{0, -0.5F, 0}, {0, -1, 0}}); emit(a); emit(b);
+        for (int row = 1; row <= 2 * steps + 1; ++row) {
+            const auto c = sample(i, row), d = sample(i + 1, row);
+            emit(a); emit(c); emit(b);
+            emit(b); emit(c); emit(d);
+            a = c;
+            b = d;
+        }
+        emit({{0, 0.5F, 0}, {0, 1, 0}}); emit(b); emit(a);
+    }
+    UploadMesh(&mesh, false);
+    return mesh;
 }
 
 Mesh make_wedge_mesh() {
@@ -195,6 +447,52 @@ Mesh make_wedge_mesh() {
     return mesh;
 }
 
+Mesh make_frustum_mesh(float top_radius, int sides) {
+    // Unit cone base radius is 0.5. top_radius is measured in the same space.
+    Mesh mesh{};
+    mesh.triangleCount = sides * 4;
+    mesh.vertexCount = mesh.triangleCount * 3;
+    mesh.vertices = static_cast<float*>(MemAlloc(mesh.vertexCount * 3 * sizeof(float)));
+    mesh.texcoords = static_cast<float*>(MemAlloc(mesh.vertexCount * 2 * sizeof(float)));
+    mesh.normals = static_cast<float*>(MemAlloc(mesh.vertexCount * 3 * sizeof(float)));
+    if (!mesh.vertices || !mesh.texcoords || !mesh.normals) {
+        UnloadMesh(mesh);
+        return {};
+    }
+    int vertex = 0;
+    auto triangle = [&](::Vector3 a, ::Vector3 b, ::Vector3 c, ::Vector3 normal) {
+        for (const ::Vector3 point : {a, b, c}) {
+            mesh.vertices[vertex * 3] = point.x;
+            mesh.vertices[vertex * 3 + 1] = point.y;
+            mesh.vertices[vertex * 3 + 2] = point.z;
+            mesh.normals[vertex * 3] = normal.x;
+            mesh.normals[vertex * 3 + 1] = normal.y;
+            mesh.normals[vertex * 3 + 2] = normal.z;
+            mesh.texcoords[vertex * 2] = 0.0F;
+            mesh.texcoords[vertex * 2 + 1] = 0.0F;
+            ++vertex;
+        }
+    };
+    constexpr float tau = 6.2831853071795864769F;
+    for (int side = 0; side < sides; ++side) {
+        const float a = tau * static_cast<float>(side) / static_cast<float>(sides);
+        const float b = tau * static_cast<float>(side + 1) / static_cast<float>(sides);
+        const ::Vector3 low_a{0.5F * std::cos(a), -0.5F, 0.5F * std::sin(a)};
+        const ::Vector3 low_b{0.5F * std::cos(b), -0.5F, 0.5F * std::sin(b)};
+        const ::Vector3 high_a{top_radius * std::cos(a), 0.5F, top_radius * std::sin(a)};
+        const ::Vector3 high_b{top_radius * std::cos(b), 0.5F, top_radius * std::sin(b)};
+        const ::Vector3 edge{low_b.x - low_a.x, 0.0F, low_b.z - low_a.z};
+        const ::Vector3 rise{high_a.x - low_a.x, 1.0F, high_a.z - low_a.z};
+        const ::Vector3 normal = Vector3Normalize(Vector3CrossProduct(rise, edge));
+        triangle(low_a, high_a, high_b, normal);
+        triangle(low_a, high_b, low_b, normal);
+        triangle({0.0F, -0.5F, 0.0F}, low_a, low_b, {0.0F, -1.0F, 0.0F});
+        triangle({0.0F, 0.5F, 0.0F}, high_b, high_a, {0.0F, 1.0F, 0.0F});
+    }
+    UploadMesh(&mesh, false);
+    return mesh;
+}
+
 // Keep one uploaded, normal-bearing mesh for every primitive and one shared
 // forward material for the session. Live preview and PNG capture both call the
 // same draw_viewport_contents -> draw_part path below. This cache owns only
@@ -230,17 +528,22 @@ public:
         store(Primitive::Plane, GenMeshCube(1.0F, 0.02F, 1.0F));
         store(Primitive::Wedge, make_wedge_mesh());
         store(Primitive::Torus, GenMeshTorus(0.65F, 0.22F, 24, 12));
-        // The capsule and rounded-box defaults use conservative built-in
-        // meshes; parameterized draws below refine their geometry on demand.
         store(Primitive::Capsule, GenMeshCylinder(0.28F, 1.45F, 16));
         store(Primitive::Pipe, GenMeshTorus(0.55F, 0.18F, 20, 12));
-        store(Primitive::RoundedBox, GenMeshCube(1.0F, 1.0F, 1.0F));
+        const auto box = primitive_default_parameters(Primitive::RoundedBox);
+        store(Primitive::RoundedBox, make_rounded_box(
+            bevel_radii({1, 1, 1}, box.corner_radius), box.bevel_segments));
+
+        const auto cylinder = primitive_default_parameters(Primitive::BeveledCylinder);
+        store(Primitive::BeveledCylinder, make_beveled_cylinder(
+            bevel_radii({1, 1, 1}, cylinder.corner_radius), cylinder.bevel_segments, cylinder.sides));
 
         for (const Primitive primitive : {Primitive::Cube, Primitive::Cylinder,
                                           Primitive::Cone, Primitive::Sphere,
                                           Primitive::Plane, Primitive::Wedge,
                                           Primitive::Torus, Primitive::Capsule,
-                                          Primitive::Pipe, Primitive::RoundedBox}) {
+                                          Primitive::Pipe, Primitive::RoundedBox,
+                                          Primitive::BeveledCylinder}) {
             const std::size_t index = primitive_index(primitive);
             if (usable_[index]) continue;
             TraceLog(LOG_WARNING, "RENDER: primitive mesh unavailable (%s)",
@@ -271,6 +574,15 @@ public:
             view_position_location_ = GetShaderLocation(material_.shader, "viewPosition");
             metallic_location_ = GetShaderLocation(material_.shader, "materialMetallic");
             roughness_location_ = GetShaderLocation(material_.shader, "materialRoughness");
+            material_.shader.locs[SHADER_LOC_MAP_SPECULAR] =
+                GetShaderLocation(material_.shader, "cameraDepth");
+            facet_location_ = GetShaderLocation(material_.shader, "bevelFacet");
+            point_count_location_ = GetShaderLocation(material_.shader, "pointCount");
+            point_position_location_ = GetShaderLocation(material_.shader, "pointPositionRange[0]");
+            point_color_location_ = GetShaderLocation(material_.shader, "pointColorIntensity[0]");
+            emission_location_ = GetShaderLocation(material_.shader, "emission");
+            material_.shader.locs[SHADER_LOC_MAP_NORMAL] =
+                GetShaderLocation(material_.shader, "shadowMap");
             specular_location_ = GetShaderLocation(material_.shader, "materialSpecular");
             flat_color_location_ = GetShaderLocation(material_.shader, "flatColorEnabled");
             material_loaded_ = light_direction_location_ >= 0 &&
@@ -308,6 +620,23 @@ public:
             usable_[index] = false;
             bounds_[index] = {};
         }
+        for (auto& entry : bevels_) {
+            if (entry.steps) UnloadMesh(entry.mesh);
+            entry = {};
+        }
+        // The material borrows both render textures during forward draws.
+        if (material_.maps) material_.maps[MATERIAL_MAP_NORMAL].texture = {};
+        if (material_.maps) material_.maps[MATERIAL_MAP_SPECULAR].texture = {};
+        if (depth_.id) UnloadRenderTexture(depth_);
+        depth_ = {};
+        if (shadow_.id) UnloadRenderTexture(shadow_);
+        shadow_ = {};
+        for (auto& target : bloom_) {
+            if (target.id) UnloadRenderTexture(target);
+            target = {};
+        }
+        if (blur_.id && blur_.id != rlGetShaderIdDefault()) UnloadShader(blur_);
+        blur_ = {};
         if (material_owned_) UnloadMaterial(material_);
         material_ = {};
         material_owned_ = false;
@@ -340,7 +669,49 @@ public:
         return usable_[index] ? &bounds_[index] : nullptr;
     }
 
+    const Mesh* part_mesh(const Part& part) const {
+        const bool cylinder = part.primitive == Primitive::BeveledCylinder;
+        if (!cylinder && part.primitive != Primitive::RoundedBox) return mesh_for(part.primitive);
+        const auto defaults = primitive_default_parameters(part.primitive);
+        const auto& p = part.parameters;
+        const auto steps = p.bevel_segments ? p.bevel_segments : defaults.bevel_segments;
+        const auto sides = cylinder && p.sides ? p.sides : defaults.sides;
+        const Vec3 radii = bevel_radii(part.transform.scale,
+            p.corner_radius > 0 ? p.corner_radius : defaults.corner_radius);
+        if (steps == defaults.bevel_segments && sides == defaults.sides &&
+            radii == bevel_radii({1, 1, 1}, defaults.corner_radius)) return mesh_for(part.primitive);
+        for (const auto& entry : bevels_) {
+            if (entry.steps == steps && entry.sides == sides && entry.radii == radii)
+                return &entry.mesh;
+        }
+        auto& entry = bevels_[next_bevel_++ % bevels_.size()];
+        if (entry.steps) UnloadMesh(entry.mesh);
+        entry = {steps, sides, radii, cylinder ? make_beveled_cylinder(radii, steps, sides)
+                                               : make_rounded_box(radii, steps)};
+        if (!mesh_is_usable(entry.mesh)) {
+            UnloadMesh(entry.mesh);
+            entry = {};
+            return mesh_for(part.primitive);
+        }
+        return &entry.mesh;
+    }
+
     void set_frame(const ViewportLighting& lighting, const ::Vector3& view_position) const {
+        static_assert(max_point_lights == 8, "Keep GLSL point arrays in sync");
+        const int count = static_cast<int>(std::min(max_point_lights, lighting.point_lights.size()));
+        SetShaderValue(material_.shader, point_count_location_, &count, SHADER_UNIFORM_INT);
+        if (count > 0) {
+            std::array<::Vector4, max_point_lights> positions{}, colors{};
+            for (int i = 0; i < count; ++i) {
+                const auto& light = lighting.point_lights[i];
+                positions[i] = {light.position.x, light.position.y, light.position.z, light.range};
+                colors[i] = {light.color.r, light.color.g, light.color.b, light.intensity * light.color.a};
+            }
+            SetShaderValueV(material_.shader, point_position_location_, positions.data(),
+                            SHADER_UNIFORM_VEC4, count);
+            SetShaderValueV(material_.shader, point_color_location_, colors.data(),
+                            SHADER_UNIFORM_VEC4, count);
+        }
         const float direction[3] = {lighting.direction.x, lighting.direction.y,
                                     lighting.direction.z};
         const float intensity = lighting.intensity;
@@ -375,7 +746,9 @@ public:
                        SHADER_UNIFORM_VEC3);
     }
 
-    void set_part_material(const MaterialStyle& style) const {
+    void set_part_material(const MaterialStyle& style, bool faceted) const {
+        const float facet = faceted ? 0.78F : 0.0F;
+        SetShaderValue(material_.shader, facet_location_, &facet, SHADER_UNIFORM_FLOAT);
         const float metallic = std::clamp(style.metallic, 0.0F, 1.0F);
         const float roughness = std::clamp(style.roughness, 0.0F, 1.0F);
         const float specular = std::clamp(style.specular, 0.0F, 1.0F);
@@ -383,8 +756,26 @@ public:
                        SHADER_UNIFORM_FLOAT);
         SetShaderValue(material_.shader, roughness_location_, &roughness,
                        SHADER_UNIFORM_FLOAT);
+        SetShaderValue(material_.shader, emission_location_, &style.emission,
+                       SHADER_UNIFORM_FLOAT);
         SetShaderValue(material_.shader, specular_location_, &specular,
                        SHADER_UNIFORM_FLOAT);
+    }
+
+    void prepare(const ModelDocument&, const Camera3D&, const ViewportLighting&,
+                 const ViewportEffects&, int width, int height);
+    void draw_bloom(int pass, int width, int height) const;
+
+    void set_pass(int pass, float strength = 0, Texture2D shadow = {},
+                  Matrix light_vp = {}, float span = 0) const {
+        const auto shader = material_.shader;
+        material_.maps[MATERIAL_MAP_NORMAL].texture = shadow;
+        SetShaderValue(shader, GetShaderLocation(shader, "renderPass"), &pass, SHADER_UNIFORM_INT);
+        SetShaderValue(shader, GetShaderLocation(shader, "castShadow"), &strength, SHADER_UNIFORM_FLOAT);
+        if (strength > 0) {
+            SetShaderValueMatrix(shader, GetShaderLocation(shader, "lightVP"), light_vp);
+            SetShaderValue(shader, GetShaderLocation(shader, "shadowSpan"), &span, SHADER_UNIFORM_FLOAT);
+        }
     }
 
     void set_flat_color(bool enabled) const {
@@ -400,7 +791,6 @@ public:
     }
 
 private:
-    static constexpr std::size_t primitive_count = 10;
 
     static constexpr bool is_valid_primitive(Primitive primitive) noexcept {
         return static_cast<std::size_t>(primitive) < primitive_count;
@@ -430,6 +820,7 @@ private:
         case Primitive::Capsule: return "capsule";
         case Primitive::Pipe: return "pipe";
         case Primitive::RoundedBox: return "rounded-box";
+        case Primitive::BeveledCylinder: return "beveled-cylinder";
         }
         return "unknown";
     }
@@ -438,7 +829,25 @@ private:
     std::array<BoundingBox, primitive_count> bounds_{};
     std::array<bool, primitive_count> owned_{};
     std::array<bool, primitive_count> usable_{};
+    struct BevelMesh {
+        unsigned steps{};
+        unsigned sides{};  // Zero identifies a rounded box.
+        Vec3 radii{};
+        Mesh mesh{};
+    };
+    mutable std::array<BevelMesh, 48> bevels_{};
+    mutable std::size_t next_bevel_{};
+    RenderTexture2D depth_{};
+    RenderTexture2D shadow_{};
+    std::array<RenderTexture2D, 2> bloom_{};
+    Shader blur_{};
+    bool bloom_active_{};
     Material material_{};
+    int facet_location_{-1};
+    int point_count_location_{-1};
+    int point_position_location_{-1};
+    int point_color_location_{-1};
+    int emission_location_{-1};
     int light_direction_location_{-1};
     int light_intensity_location_{-1};
     int sky_color_location_{-1};
@@ -487,10 +896,10 @@ void begin_straight_alpha_composite() {
 }
 
 void draw_part(const Part& part, const MaterialStyle& default_material,
-               const PrimitiveMeshCache& mesh_cache) {
+               const PrimitiveMeshCache& mesh_cache, bool outline = false) {
     const Transform& t = part.transform;
     Mesh generated{};
-    const Mesh* mesh = mesh_cache.mesh_for(part.primitive);
+    const Mesh* mesh = mesh_cache.part_mesh(part);
     const PrimitiveParameters defaults = primitive_default_parameters(part.primitive);
     if (part.parameters != defaults && part.parameters != PrimitiveParameters{}) {
         const PrimitiveParameters& parameters = part.parameters;
@@ -500,8 +909,11 @@ void draw_part(const Part& part, const MaterialStyle& default_material,
                 static_cast<int>(parameters.sides == 0 ? 20 : parameters.sides));
             break;
         case Primitive::Cone:
-            generated = GenMeshCone(0.5F, 1.0F,
-                static_cast<int>(parameters.sides == 0 ? 20 : parameters.sides));
+            generated = parameters.top_radius == 0.0F
+                ? GenMeshCone(0.5F, 1.0F,
+                    static_cast<int>(parameters.sides == 0 ? 20 : parameters.sides))
+                : make_frustum_mesh(parameters.top_radius,
+                    static_cast<int>(parameters.sides == 0 ? 20 : parameters.sides));
             break;
         case Primitive::Sphere:
             generated = GenMeshSphere(0.5F,
@@ -528,9 +940,6 @@ void draw_part(const Part& part, const MaterialStyle& default_material,
                 1.45F,
                 static_cast<int>(parameters.sides == 0 ? 16 : parameters.sides));
             break;
-        case Primitive::RoundedBox:
-            generated = GenMeshCube(1.0F, 1.0F, 1.0F);
-            break;
         default:
             break;
         }
@@ -539,14 +948,20 @@ void draw_part(const Part& part, const MaterialStyle& default_material,
         }
     }
     if (mesh == nullptr) return;
-    mesh_cache.set_part_material(part.material_override.value_or(default_material));
+    mesh_cache.set_part_material(part.material_override.value_or(default_material),
+                                 (part.primitive == Primitive::RoundedBox ||
+                                  part.primitive == Primitive::BeveledCylinder) &&
+                                 part.parameters.bevel_segments == 1);
     ::Color color = ray_color(part.color);
     color.a = static_cast<unsigned char>(
         static_cast<float>(color.a) * std::clamp(part.opacity, 0.0F, 1.0F) + 0.5F);
     if (part.blend == BlendMode::AlphaBlend || part.blend == BlendMode::Cutout) {
         begin_straight_alpha_composite();
     }
+    const bool reflected = t.scale.x * t.scale.y * t.scale.z < 0.0F;
+    rlSetCullFace((reflected != outline) ? RL_CULL_FACE_FRONT : RL_CULL_FACE_BACK);
     DrawMesh(*mesh, mesh_cache.material_for(color), part_transform(t));
+    rlSetCullFace(RL_CULL_FACE_BACK);
     if (part.blend == BlendMode::AlphaBlend || part.blend == BlendMode::Cutout) {
         EndBlendMode();
     }
@@ -610,11 +1025,7 @@ void draw_silhouette_outlines(const ModelDocument& model,
             ? BlendMode::AlphaBlend
             : BlendMode::Opaque;
         outline.material_override = MaterialStyle{};
-        const float determinant = outline.transform.scale.x *
-                                  outline.transform.scale.y *
-                                  outline.transform.scale.z;
-        rlSetCullFace(determinant < 0.0F ? RL_CULL_FACE_BACK : RL_CULL_FACE_FRONT);
-        draw_part(outline, model.material_default(), mesh_cache);
+        draw_part(outline, model.material_default(), mesh_cache, true);
     }
     rlSetCullFace(RL_CULL_FACE_BACK);
     mesh_cache.set_flat_color(false);
@@ -727,7 +1138,7 @@ std::optional<PickResult> pick_part(const ModelDocument& model, const Camera3D& 
     const Ray ray = GetScreenToWorldRay(mouse_position, camera);
     std::optional<PickResult> closest;
     for (const Part& part : model.parts()) {
-        const Mesh* mesh = mesh_cache.mesh_for(part.primitive);
+        const Mesh* mesh = mesh_cache.part_mesh(part);
         const BoundingBox* local_bounds = mesh_cache.bounds_for(part.primitive);
         if (mesh == nullptr || local_bounds == nullptr) continue;
 
@@ -946,6 +1357,131 @@ Camera3D fixed_camera(ViewportCameraMode mode, const ViewportCameraState& author
     return camera;
 }
 
+// Prepare offscreen passes before entering either the window or PNG target.
+// The mask includes dark occluders so hidden lamps never bleed through.
+void PrimitiveMeshCache::prepare(const ModelDocument& model, const Camera3D& camera,
+                                 const ViewportLighting& lighting, const ViewportEffects& effects,
+                                 int width, int height) {
+    set_pass(0);
+    material_.maps[MATERIAL_MAP_SPECULAR].texture = {};
+    const auto shader = material_.shader;
+    const int ao_location = GetShaderLocation(shader, "occlusion");
+    const float disabled = 0;
+    SetShaderValue(shader, ao_location, &disabled, SHADER_UNIFORM_FLOAT);
+    bloom_active_ = false;
+    const bool has_emission = std::any_of(model.parts().begin(), model.parts().end(),
+        [&](const Part& p) {
+            return p.blend != BlendMode::AlphaBlend &&
+                   p.material_override.value_or(model.material_default()).emission > 0;
+        });
+    const auto draw_opaque = [&] {
+        for (const Part& part : model.parts()) {
+            if (part.blend != BlendMode::AlphaBlend)
+                draw_part(part, model.material_default(), *this);
+        }
+    };
+    if (has_emission && width > 0 && height > 0) {
+        const int w = std::max(1, width / 4), h = std::max(1, height / 4);
+        if (!blur_.id) blur_ = LoadShaderFromMemory(nullptr, kBloomShader);
+        for (auto& target : bloom_) {
+            if (target.texture.width == w && target.texture.height == h) continue;
+            if (target.id) UnloadRenderTexture(target);
+            target = LoadRenderTexture(w, h);
+            SetTextureFilter(target.texture, TEXTURE_FILTER_BILINEAR);
+            SetTextureWrap(target.texture, TEXTURE_WRAP_CLAMP);
+        }
+        if (IsRenderTextureValid(bloom_[0]) && IsRenderTextureValid(bloom_[1]) &&
+            IsShaderValid(blur_) && blur_.id != rlGetShaderIdDefault()) {
+            set_pass(2);
+            BeginTextureMode(bloom_[0]);
+            ClearBackground(::Color{0, 0, 0, 0});
+            BeginMode3D(camera);
+            draw_opaque();
+            EndMode3D();
+            EndTextureMode();
+            BeginTextureMode(bloom_[1]);
+            ClearBackground(::Color{0, 0, 0, 0});
+            draw_bloom(0, w, h);
+            EndTextureMode();
+            bloom_active_ = true;
+        }
+    }
+    set_pass(0);
+    if (effects.occlusion > 0 && width > 0 && height > 0) {
+        const float scale = std::min(1.0F, 1536.0F / std::max(width, height));
+        const int w = std::max(1, int(width * scale)), h = std::max(1, int(height * scale));
+        if (depth_.texture.width != w || depth_.texture.height != h) {
+            if (depth_.id) UnloadRenderTexture(depth_);
+            depth_ = LoadRenderTexture(w, h);
+        }
+        if (IsRenderTextureValid(depth_)) {
+            set_pass(1);
+            BeginTextureMode(depth_);
+            ClearBackground(::Color{255, 255, 255, 255});
+            BeginMode3D(camera);
+            const auto vp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+            draw_opaque();
+            EndMode3D();
+            EndTextureMode();
+            set_pass(0);
+            material_.maps[MATERIAL_MAP_SPECULAR].texture = depth_.texture;
+            SetShaderValueMatrix(shader, GetShaderLocation(shader, "cameraVP"), vp);
+            SetShaderValueMatrix(shader, GetShaderLocation(shader, "inverseVP"), MatrixInvert(vp));
+            SetShaderValue(shader, ao_location, &effects.occlusion, SHADER_UNIFORM_FLOAT);
+        }
+    }
+    if (effects.cast_shadow <= 0 || model.empty()) return;
+    if (!shadow_.id) shadow_ = LoadRenderTexture(1536, 1536);
+    if (!IsRenderTextureValid(shadow_)) return;
+
+    // Fit a square sun camera to a bounding sphere, independent of view yaw.
+    BoundingBox bounds{};
+    bool first = true;
+    for (const auto& part : model.parts()) {
+        const auto* local = bounds_for(part.primitive);
+        if (!local) continue;
+        const auto b = transformed_bounds(*local, part_transform(part.transform));
+        bounds.min = first ? b.min : Vector3Min(bounds.min, b.min);
+        bounds.max = first ? b.max : Vector3Max(bounds.max, b.max);
+        first = false;
+    }
+    const auto center = Vector3Scale(Vector3Add(bounds.min, bounds.max), 0.5F);
+    const float span = std::max(0.1F, Vector3Distance(bounds.min, bounds.max) * 1.03F);
+    const ::Vector3 sun{lighting.direction.x, lighting.direction.y, lighting.direction.z};
+    const ::Vector3 up = std::abs(sun.y) > 0.98F ? ::Vector3{0, 0, 1} : ::Vector3{0, 1, 0};
+    const Camera3D light{Vector3Add(center, Vector3Scale(sun, span)), center, up,
+                         span, CAMERA_ORTHOGRAPHIC};
+    set_pass(1);
+    BeginTextureMode(shadow_);
+    ClearBackground(::Color{255, 255, 255, 255});
+    BeginMode3D(light);
+    const Matrix vp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
+    draw_opaque();
+    EndMode3D();
+    EndTextureMode();
+    set_pass(0, effects.cast_shadow, shadow_.texture, vp, span);
+}
+
+void PrimitiveMeshCache::draw_bloom(int pass, int width, int height) const {
+    if (pass == 1 && !bloom_active_) return;
+    const auto texture = bloom_[pass].texture;
+    const float step = 0.0047F;
+    const float stride[2] = {pass == 0 ? step * texture.height / texture.width : 0,
+                             pass == 1 ? step : 0};
+    BeginShaderMode(blur_);
+    SetShaderValue(blur_, GetShaderLocation(blur_, "strideUV"), stride, SHADER_UNIFORM_VEC2);
+    // Replace on the intermediate pass, screen-blend on the final pass.
+    // RGB is premultiplied and alpha covers the brightest channel.
+    rlSetBlendFactorsSeparate(RL_ONE, pass ? RL_ONE_MINUS_SRC_COLOR : RL_ZERO,
+                              RL_ONE, pass ? RL_ONE_MINUS_SRC_ALPHA : RL_ZERO,
+                              RL_FUNC_ADD, RL_FUNC_ADD);
+    BeginBlendMode(BLEND_CUSTOM_SEPARATE);
+    DrawTexturePro(texture, {0, 0, float(texture.width), -float(texture.height)},
+                   {0, 0, float(width), float(height)}, {}, 0, ::Color{255, 255, 255, 255});
+    EndBlendMode();
+    EndShaderMode();
+}
+
 void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
                             bool orbiting, const ViewportLighting& lighting,
                             const ViewportEffects& effects,
@@ -988,6 +1524,7 @@ void draw_viewport_contents(const ModelDocument& model, const Camera3D& camera,
         }
     }
     EndMode3D();
+    mesh_cache.draw_bloom(1, GetScreenWidth(), GetScreenHeight());
     if (!transparent && interactive_ui) {
         DrawText(orbiting ? "drag: orbit   wheel: zoom" : "fixed camera", 12, 10, 16,
                  ::Color{190, 196, 205, 255});
@@ -1004,8 +1541,9 @@ void draw_viewport_frame(const ModelDocument& model, const Camera3D& camera,
                          const ViewportEffects& effects,
                          const std::string& error, bool transparent,
                          const SelectionState& selection, bool interactive_ui,
-                         const PrimitiveMeshCache& mesh_cache) {
+                         PrimitiveMeshCache& mesh_cache) {
     BeginDrawing();
+    mesh_cache.prepare(model, camera, lighting, effects, GetScreenWidth(), GetScreenHeight());
     draw_viewport_contents(model, camera, orbiting, lighting, effects, error, transparent,
                            selection, interactive_ui, mesh_cache);
     EndDrawing();
@@ -1083,6 +1621,8 @@ int run_capture(const LiveAppOptions& options) {
         const Camera3D camera = fixed_camera(mode, snapshot_camera, snapshot_framing,
                                              snapshot_model, mesh_cache);
         for (int frame = 1; frame <= 2; ++frame) {
+            mesh_cache.prepare(snapshot_model, camera, snapshot_lighting, snapshot_effects,
+                               options.width, options.height);
             BeginTextureMode(target);
             const SelectionState no_selection;
             draw_viewport_contents(snapshot_model, camera, false, snapshot_lighting,

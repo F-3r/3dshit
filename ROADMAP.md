@@ -61,6 +61,11 @@ Each `.3dshit` file defines one model asset or character assembled from parts. 3
 - [x] Add more low-poly primitive shapes, starting with torus, capsule, pipe/ring, and rounded box; verified by [primitive-gallery.3dshit](development/verification/primitive-gallery.3dshit), [primitive-gallery.png](development/verification/primitive-gallery.png), and `make test-core`.
 - [x] Define deterministic, bounded parameters for generated primitive geometry; verified by `make test-core` and the primitive-gallery inspection artifact.
 - [x] Add optional postfix parameters with compatibility-preserving defaults to primitive families; see [primitive-gallery.3dshit](development/verification/primitive-gallery.3dshit), [Parameterized primitive design](development/design/parameterized-primitives.md), and the primitive-gallery screenshot/inspection evidence.
+- [x] Reject primitive refinements that cannot affect the selected mesh (including unsupported shape/parameter pairs and zero radii that would select a default), with source-located diagnostics and atomic evaluation. Document the effective parameters and defaults for every shape in the [language reference](docs/reference/language.md).
+- [x] Add centered beveled cylinders and bounded point lights with distance falloff, component placement, capture snapshots and JSON inspection.
+- [x] Generate scale-aware rounded boxes with bounded corner radii and bevel subdivisions.
+- [x] Add directional shadow mapping, screen-space ambient occlusion and depth-tested emissive bloom to live and PNG rendering.
+- [ ] Generate capsule ends and enable the corresponding geometry refinements. A `capsule` still renders as a cylinder.
 - [x] Add transform words for position, rotation, and scale.
 - [x] Add a pivot transform word.
 - [x] Add mirror operations across local X, Y, and Z axes; verified by the primitive-gallery screenshot and inspection artifact.

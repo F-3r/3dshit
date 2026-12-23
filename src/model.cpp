@@ -18,6 +18,7 @@ std::string_view primitive_name(Primitive primitive) noexcept {
     case Primitive::Capsule: return "capsule";
     case Primitive::Pipe: return "pipe";
     case Primitive::RoundedBox: return "rounded-box";
+    case Primitive::BeveledCylinder: return "beveled-cylinder";
     }
     return "unknown";
 }
@@ -45,6 +46,8 @@ PrimitiveParameters primitive_default_parameters(Primitive primitive) noexcept {
         return {16, 8, 0, 0.0F, 0.0F, 0.28F, 0.0F, 0};
     case Primitive::Pipe:
         return {20, 0, 0, 0.0F, 0.55F, 0.18F, 0.0F, 0};
+    case Primitive::BeveledCylinder:
+        return {24, 0, 0, 0.0F, 0.0F, 0.0F, 0.14F, 3};
     case Primitive::RoundedBox:
         return {0, 0, 0, 0.0F, 0.0F, 0.0F, 0.18F, 2};
     case Primitive::Cube:
@@ -67,6 +70,7 @@ PartCatalog::PartCatalog() noexcept
           {Primitive::Capsule, "capsule"},
           {Primitive::Pipe, "pipe"},
           {Primitive::RoundedBox, "rounded-box"},
+          {Primitive::BeveledCylinder, "beveled-cylinder"},
       }} {}
 
 const PartDefinition* PartCatalog::find(std::string_view word) const noexcept {
@@ -76,7 +80,7 @@ const PartDefinition* PartCatalog::find(std::string_view word) const noexcept {
     return nullptr;
 }
 
-const std::array<PartDefinition, 10>& PartCatalog::definitions() const noexcept {
+const std::array<PartDefinition, primitive_count>& PartCatalog::definitions() const noexcept {
     return definitions_;
 }
 
@@ -131,7 +135,8 @@ std::vector<ModelDiagnostic> ModelDocument::validate() const {
                material.metallic <= 1.0F && material.roughness >= 0.0F &&
                material.roughness <= 1.0F && material.specular >= 0.0F &&
                material.specular <= 1.0F && material.opacity >= 0.0F &&
-               material.opacity <= 1.0F;
+               material.opacity <= 1.0F && finite(material.emission) &&
+               material.emission >= 0.0F && material.emission <= 1.0F;
     };
     const auto valid_parameters = [](const Part& part) {
         const PrimitiveParameters defaults = primitive_default_parameters(part.primitive);
@@ -144,7 +149,7 @@ std::vector<ModelDiagnostic> ModelDocument::validate() const {
         if (!bounded_count(part.parameters.sides) ||
             !bounded_count(part.parameters.rings) ||
             !bounded_count(part.parameters.segments) ||
-            part.parameters.bevel_segments > 8 ||
+            part.parameters.bevel_segments > 8 || part.parameters.corner_radius > 0.5F ||
             !finite_nonnegative(part.parameters.top_radius) ||
             !finite_nonnegative(part.parameters.major_radius) ||
             !finite_nonnegative(part.parameters.tube_radius) ||
